@@ -1,90 +1,173 @@
-# CommPlan TH — ระบบวางแผนการติดต่อสื่อสารวิทยุ AM (HF/NVIS) และ FM (VHF/UHF)
+<div align="center">
 
-เว็บแอปพลิเคชันวางแผนการติดต่อสื่อสารวิทยุสำหรับพื้นที่ประเทศไทย ในสไตล์ **Tactical Military HUD (ATAK / Glassmorphism)** พัฒนาด้วย **React + Vite + Tailwind CSS + Leaflet.js + Recharts** และ Deploy อัตโนมัติบน **GitHub Pages**
+# 📡 CommPlan TH
 
-🌐 **Live Demo:** [https://kaijiewpoo.github.io/commplan-th/](https://kaijiewpoo.github.io/commplan-th/)
+### ระบบวางแผนการติดต่อสื่อสารวิทยุ AM (HF/NVIS) และ FM (VHF/UHF) พื้นที่ประเทศไทย
+*Tactical Military HUD • ATAK-Inspired Glassmorphism • Real-time WGS84 / MGRS*
 
----
+<p>
+  <a href="https://kaijiewpoo.github.io/commplan-th/">
+    <img src="https://img.shields.io/badge/LIVE_DEMO-เปิดใช้งานเว็บแอป-10b981?style=for-the-badge&logo=githubpages&logoColor=white" alt="Live Demo" />
+  </a>
+  <a href="https://github.com/kaijiewpoo/commplan-th/actions">
+    <img src="https://img.shields.io/github/actions/workflow/status/kaijiewpoo/commplan-th/deploy.yml?style=for-the-badge&label=DEPLOY&logo=githubactions&logoColor=white" alt="Deploy Status" />
+  </a>
+</p>
 
-## จุดเด่น UI / UX (Tactical Military HUD)
+<p>
+  <img src="https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react&logoColor=61dafb" alt="React" />
+  <img src="https://img.shields.io/badge/Vite-6-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
+  <img src="https://img.shields.io/badge/Leaflet.js-1.9-199900?style=flat-square&logo=leaflet&logoColor=white" alt="Leaflet" />
+  <img src="https://img.shields.io/badge/Recharts-2.15-10b981?style=flat-square" alt="Recharts" />
+  <img src="https://img.shields.io/badge/MGRS-WGS84-34d399?style=flat-square" alt="MGRS" />
+</p>
 
-- **Full-Screen Tactical Map (`100vw × 100vh`)**: แผนที่ Leaflet ขยายเต็มหน้าจอ ปรับโทนสีเข้ม (`brightness(0.78) contrast(1.1) saturate(0.85)`) เพื่อให้เส้นคลื่นและแผง HUD เด่นชัด พร้อมสลับชั้นแผนที่ได้ (OSM ยุทธวิธี / Topo ภูมิประเทศ / Night Ops)
-- **Floating Glassmorphism Panels + Tactical Corner Brackets**: แผงควบคุมสถานี (**Control Panel**), แถบสรุปค่าสำคัญ (**HUD Stats**), และแผงกราฟ/Link Budget ด้านล่าง ลอยแบบโปร่งใส (`backdrop-blur-md`) พร้อมขีดมุม `emerald-400` 4 มุม และปุ่ม **พับเก็บ / ขยาย (Collapse/Expand)** อิสระทุกแผง
-- **Radar Pulse Beacon**: แอนิเมชันวงคลื่นเรดาร์กระพริบคู่รอบหมุดสถานีแม่ข่าย (**Tx**) และฟอนต์ **Monospace (`JetBrains Mono`)** สำหรับค่าพิกัด Lat/Lon, MGRS, ความถี่ (MHz), ระยะทาง (km), Azimuth (°) และค่า dBm/dB
-- **Transparent Tactical Recharts**: กราฟหน้าตัดภูมิประเทศพื้นหลังโปร่งใส เส้นกริดสีเขียวจาง เส้น **LOS ประเรืองแสง (`emerald-400`)** และพื้นที่ภูเขาไล่ระดับสีเขียวเข้มอมดำ
+👉 **เข้าใช้งานออนไลน์ได้ทันที:** **[https://kaijiewpoo.github.io/commplan-th/](https://kaijiewpoo.github.io/commplan-th/)**
 
----
-
-## ฟีเจอร์การคำนวณหลัก
-
-### 1. แผนที่ Interactive & แปลงพิกัด Real-time (`WGS84 ↔ MGRS`)
-- ปักหมุดและลากย้ายตำแหน่งสถานี **Tx (แม่ข่าย)** และ **Rx (ลูกข่าย)** แบบ Real-time
-- แปลงพิกัด **Lat/Lon (WGS84) ↔ MGRS** สองทิศทางทันทีด้วยไลบรารี `mgrs`
-- คำนวณระยะทาง (กม. / ไมล์ทะเล / เมตร) และมุมทิศทาง (**Azimuth / Back Azimuth**) อัตโนมัติ
-
-### 2. โหมด FM (VHF 30–300 MHz / UHF 300–3000 MHz)
-- ดึงความสูงภูมิประเทศ 50 จุดระหว่าง Tx–Rx จาก **Open-Elevation API** พร้อมระบบ Fallback อัตโนมัติเป็น **OpenTopoData SRTM30m** และ **โหมดจำลองภูมิประเทศประเทศไทย (ออฟไลน์)**
-- กราฟหน้าตัดภูมิประเทศ (**Elevation Profile**) แสดง:
-  - พื้นดินจริง (MSL) และพื้นดินรวมความโค้งโลก (`K = 4/3`)
-  - เส้นความโค้งโลกอ้างอิง (`K = 4/3`)
-  - เส้น **Line of Sight (LOS)**
-  - ขอบเขต **1st Fresnel Zone (เคลียร์ 60% และ 100%)** พร้อมปักหมุดตำแหน่งภูเขา/อุปสรรคบนแผนที่
-- คำนวณ **Radio Horizon**, **FSPL (dB)**, **ITU-R P.526 Knife-Edge Diffraction Loss**, **Link Budget** (`EIRP`, `Rx Power dBm`, `Fade Margin`) และสรุปสถานะ **"ติดต่อได้ชัดเจน / สัญญาณอ่อน / ติดภูเขา"**
-
-### 3. โหมด AM (HF 2–30 MHz / NVIS / Skywave)
-- แบบจำลองชั้นไอโอโนสเฟียร์สำหรับละติจูดประเทศไทย (**6°N–20°N**) คำนวณ **LUF / FOT / MUF / foF2** ตามช่วงเวลา (**กลางวัน / เช้า-เย็น / กลางคืน**), กิจกรรมดวงอาทิตย์ (SSN) และระยะทาง
-- กราฟพยากรณ์ความถี่ราย 24 ชั่วโมง (เวลาประเทศไทย ICT UTC+7) พร้อมแผนภาพ **มุมยิงคลื่น (Takeoff Angle)**
-- ประเมินโหมดคลื่น (**Ground Wave / NVIS / Skywave**) และวาด **วงกลมเตือน Skip Zone** บนแผนที่เมื่อความถี่สูงเกินความถี่วิกฤตสำหรับระยะใกล้
-
-### 4. ฐานข้อมูล Preset (`src/data/presets.json`)
-- **ประเภทวิทยุ**: Handheld (5W), Manpack (15–20W), Mobile (25–50W), Base Station (100W)
-- **ประเภทสายอากาศ**: Whip (0 dBi), Dipole (2.15 dBi), 1/4 Lambda Ground Plane (2 dBi), Collinear (6 dBi), Yagi (9 dBi), NVIS Inverted-V (4 dBi ที่มุมสูง)
-- **สถานการณ์จำลองในไทย 5 เส้นทาง**: ดอยสุเทพ ↔ ลำพูน, เชียงใหม่ ↔ แม่ฮ่องสอน, สังขละบุรี ↔ ลพบุรี (NVIS), กรุงเทพฯ ↔ เชียงใหม่ (Skywave/Skip), หาดใหญ่ ↔ ยะลา
-
-### 5. ส่งออกและพิมพ์รายงาน
-- ปุ่ม **ส่งออก CSV** (เข้ารหัส UTF-8 BOM เปิดภาษาไทยใน Excel ได้ทันที)
-- ปุ่ม **พิมพ์รายงาน (PDF)** จัดหน้าแบบ Print-friendly A4 เฉพาะสำหรับเอกสารแผนการสื่อสาร
+</div>
 
 ---
 
-## โครงสร้างโปรเจกต์
+## ✨ ภาพรวมและจุดเด่น (Highlights)
 
-```text
-commplan-th/
-├── .github/workflows/deploy.yml   # GitHub Actions สำหรับ Build & Deploy บน GitHub Pages
-├── src/
-│   ├── data/presets.json          # ฐานข้อมูลวิทยุ สายอากาศ ความถี่ และสถานการณ์จำลองไทย
-│   ├── utils/
-│   │   ├── geo.js                 # Haversine, Bearing, Great-circle path, WGS84 <-> MGRS
-│   │   ├── elevation.js           # Open-Elevation -> OpenTopoData SRTM30m -> Offline Sim
-│   │   ├── fmPropagation.js       # K=4/3, LOS, 1st Fresnel Zone, Diffraction, Link Budget
-│   │   ├── amPropagation.js       # Thailand 6°N–20°N Ionosphere (LUF/FOT/MUF), Skip Zone
-│   │   └── exportReport.js        # ส่งออกรายงาน CSV (UTF-8 BOM)
-│   └── components/
-│       ├── TacticalHudCard.jsx    # การ์ด Glassmorphism พร้อมขีดมุม Tactical Brackets 4 มุม
-│       ├── TacticalMap.jsx        # แผนที่ Leaflet เต็มหน้าจอ + Pulse Ring + Skip Zone
-│       ├── SummaryCards.jsx       # แถบ HUD Stats ลอยด้านบน (พับเก็บได้)
-│       ├── StationCard.jsx        # แผงตั้งค่าสถานี Tx/Rx และพิกัด MGRS Real-time
-│       ├── ElevationProfileChart.jsx  # กราฟหน้าตัดภูมิประเทศ Recharts แบบโปร่งใส
-│       ├── AmPropagationChart.jsx # กราฟ HF 24 ชม. และแผนภาพมุมยิง Takeoff Angle
-│       ├── LinkBudgetPanel.jsx    # ตาราง Link Budget และรายละเอียดการแพร่กระจายคลื่น
-│       └── PrintReport.jsx        # เทมเพลตพิมพ์รายงาน PDF ขนาด A4
-└── vite.config.js                 # ตั้งค่า base: '/commplan-th/' สำหรับ GitHub Pages
+**CommPlan TH** ออกแบบในสไตล์ **Tactical Military HUD (Glassmorphism / ATAK)** ที่วางแผนที่เต็มหน้าจอ `100%` พร้อมแผงควบคุมโปร่งใสแบบพับเก็บได้ ช่วยให้ผู้วางแผนการสื่อสาร วิศวกรวิทยุ และชุดปฏิบัติการภาคสนามในประเทศไทยประเมินคุณภาพสัญญาณได้ทันทีทั้งย่าน **FM (VHF/UHF)** และ **AM (HF/NVIS/Skywave)**
+
+```mermaid
+flowchart LR
+    A["1. ปักหมุด / ลาก Tx & Rx<br/>หรือพิมพ์พิกัด WGS84 / MGRS"] --> B["2. คำนวณระยะทาง & Azimuth<br/>+ เลือกวิทยุ/สายอากาศ Preset"]
+    B --> C{"3. เลือกโหมดการสื่อสาร"}
+    C -->|"FM (30–3000 MHz)"| D["ดึงความสูงภูมิประเทศ 50 จุด<br/>K=4/3 • LOS • 1st Fresnel 60%<br/>FSPL • Diffraction • Link Budget"]
+    C -->|"AM (2–30 MHz)"| E["แบบจำลองไอโอโนสเฟียร์ไทย 6°N–20°N<br/>LUF / FOT / MUF • Takeoff Angle<br/>Ground Wave / NVIS / Skip Zone"]
+    D --> F["4. สรุปสถานะ HUD<br/>& ส่งออก CSV / พิมพ์ PDF"]
+    E --> F
 ```
 
+### เปรียบเทียบความสามารถทั้ง 2 โหมด
+
+| หัวข้อ | 🟢 โหมด FM (VHF 30–300 / UHF 300–3000 MHz) | 🔵 โหมด AM (HF 2–30 MHz / NVIS / Skywave) |
+| :--- | :--- | :--- |
+| **การแพร่กระจายคลื่น** | แนวสายตา (Line of Sight) และความโค้งโลก (`K = 4/3`) | คลื่นผิวดิน (Ground Wave), NVIS (มุมสูง) และ Skywave |
+| **ข้อมูลภูมิประเทศ / บรรยากาศ** | ดึงความสูงจริง **50 จุด** จาก Open-Elevation → Fallback OpenTopoData SRTM30m → โหมดออฟไลน์ | แบบจำลองชั้นไอโอโนสเฟียร์ละติจูดประเทศไทย **6°N–20°N** ปรับตามเวลา (กลางวัน / เช้า-เย็น / กลางคืน) และ SSN |
+| **กราฟวิเคราะห์ (Recharts)** | หน้าตัดภูมิประเทศ, เส้นดิน, ความโค้งโลก, เส้น LOS เรืองแสง, 1st Fresnel Zone 60% | กราฟพยากรณ์ความถี่ราย 24 ชม. (`LUF / FOT / foF2 / MUF`) + แผนภาพมุมยิง (Takeoff Angle) |
+| **คำเตือนบนแผนที่** | ปักหมุด `▲` ตำแหน่งภูเขา/สันเขาที่บดบังสัญญาณ | วาดวงกลม Ground Wave และ **วงแหวนสีแดงเตือน Skip Zone** |
+| **ค่าคำนวณสำคัญ** | Distance, Bearing, Radio Horizon, FSPL, Diffraction Loss, Rx Power (dBm), Fade Margin | Distance, Bearing, LUF/FOT/MUF/foF2, Takeoff Angle (°), Wave Mode, Skip Distance |
+
 ---
 
-## การรันในเครื่อง (Local Development)
+## 📖 คู่มือการใช้งาน (Step-by-Step User Guide)
+
+> 💡 **เคล็ดลับ:** ภายในหน้าเว็บแอปมีปุ่ม **`คู่มือใช้งาน`** ที่มุมขวาบนของแถบ HUD สำหรับเปิดดูคำแนะนำแบบรวดเร็วขณะปฏิบัติงานได้ตลอดเวลา
+
+### ขั้นตอนที่ 1 — เลือกโหมดการสื่อสารและสถานการณ์จำลอง
+1. ที่แถบด้านบนสุด เลือกระหว่าง **`FM (VHF/UHF)`** หรือ **`AM (HF/NVIS)`**
+2. หากต้องการทดลองใช้งานอย่างรวดเร็ว สามารถเลือก **สถานการณ์จำลองในประเทศไทย 5 เส้นทาง** จากเมนูเลือกด้านบน:
+   - `ดอยสุเทพ ↔ ลำพูน (FM ชัดเจน)` — ตัวอย่างแนวสายตาปลอดโปร่งจากที่สูง
+   - `เชียงใหม่ ↔ แม่ฮ่องสอน (FM ติดภูเขา)` — ตัวอย่างแนวเทือกเขาถนนธงชัยบดบัง LOS
+   - `สังขละบุรี ↔ ลพบุรี (AM HF/NVIS)` — ตัวอย่างคลื่น NVIS ยิงมุมสูงข้ามภูเขา
+   - `กรุงเทพฯ ↔ เชียงใหม่ (AM Skywave / Skip)` — ตัวอย่างการเกิด **Skip Zone** เมื่อใช้ความถี่สูง
+   - `หาดใหญ่ ↔ ยะลา (FM ภาคใต้)` — ตัวอย่างการเชื่อมโยงภาคใต้ด้วยสายอากาศ Yagi
+
+### ขั้นตอนที่ 2 — กำหนดพิกัดสถานี Tx (แม่ข่าย) และ Rx (ลูกข่าย)
+คุณสามารถกำหนดตำแหน่งสถานีได้ **3 วิธี** โดยทุกวิธีจะซิงค์พิกัดและคำนวณใหม่แบบ Real-time:
+1. **ลากหมุดบนแผนที่**: คลิกค้างแล้วลากหมุด **`Tx`** (สีเขียวพร้อมวงคลื่นเรดาร์) หรือ **`Rx`** (สีเหลือง) ไปวางตำแหน่งที่ต้องการ
+2. **คลิกปักหมุดบนแผนที่**: กดปุ่ม **`ปักหมุด`** ในการ์ด Tx หรือ Rx แล้วคลิกตำแหน่งเป้าหมายบนแผนที่
+3. **กรอกพิกัดตรง (WGS84 หรือ MGRS)**: พิมพ์ค่า Lat/Lon หรือพิมพ์พิกัดกริดทหาร **MGRS** (รองรับทั้งแบบมีเว้นวรรคและติดกัน)
+
+| พื้นที่ตัวอย่างในไทย | พิกัด WGS84 (Lat, Lon) | พิกัด MGRS (1m) |
+| :--- | :--- | :--- |
+| กรุงเทพฯ | `13.75630, 100.50180` | `47P PR 62366 21280` |
+| เชียงใหม่ (ดอยสุเทพ) | `18.80490, 98.92160` | `47Q MA 91738 79242` |
+
+### ขั้นตอนที่ 3 — ตั้งค่าเครื่องวิทยุ สายอากาศ และความถี่
+ในแผงควบคุมด้านซ้าย (**Control Panel**) เลือก Preset อุปกรณ์จาก `src/data/presets.json` หรือปรับค่าละเอียด (กำลังส่ง W, ความไวรับ dBm, ความสูงเสา AGL, Cable Loss dB) ได้เอง:
+
+<details>
+<summary><strong>📻 ดูรายการ Preset วิทยุและสายอากาศที่มีในระบบ</strong></summary>
+
+#### ประเภทวิทยุ (Radio Presets)
+| ประเภท | กำลังส่ง | ความไวรับเริ่มต้น | ความสูงเสาเริ่มต้น |
+| :--- | :---: | :---: | :---: |
+| **Handheld (วิทยุมือถือ)** | `5 W` | `-116 dBm` | `1.7 ม.` |
+| **Manpack (วิทยุสะพายหลัง)** | `15–20 W` | `-118 dBm` | `3.0 ม.` |
+| **Mobile (วิทยุติดรถยนต์)** | `25–50 W` | `-119 dBm` | `4.0 ม.` |
+| **Base Station (สถานีประจำที่)** | `100 W` | `-121 dBm` | `25.0 ม.` |
+
+#### ประเภทสายอากาศ (Antenna Presets)
+| สายอากาศ | อัตราขยาย (Gain) | การใช้งานที่เหมาะสม |
+| :--- | :---: | :--- |
+| **Whip** | `0 dBi` | วิทยุมือถือ / สะพายหลัง รอบทิศทาง |
+| **Dipole** | `2.15 dBi` | อเนกประสงค์ ทั้ง HF และ VHF |
+| **1/4 Lambda Ground Plane** | `2 dBi` | ติดรถยนต์ / หลังคาอาคาร (VHF/UHF) |
+| **Collinear** | `6 dBi` | สถานีแม่ข่ายรอบทิศทาง (VHF/UHF) |
+| **Yagi** | `9 dBi` | เชื่อมโยงทิศทางจุดต่อจุด (หันตาม Azimuth) |
+| **NVIS Inverted-V** | `4 dBi` *(ที่มุมสูง)* | HF NVIS ยิงมุมสูง 70°–90° ลด Skip Zone ข้ามภูเขา |
+
+</details>
+
+### ขั้นตอนที่ 4 — อ่านผลวิเคราะห์บน HUD และกราฟ
+- **แถบ HUD Stats ด้านบน**: แสดงระยะทาง (`km`), มุมทิศ (`Azimuth / Back Azimuth`), ความถี่ (`MHz`), ค่าสูญเสีย (`Path Loss dB`) และสถานะการสื่อสาร
+  - 🟢 **ติดต่อได้ชัดเจน**: แนวสายตาและ 60% Fresnel Zone ปลอดโปร่ง / ความถี่ HF อยู่ในช่วงใช้งาน
+  - 🟡 **สัญญาณอ่อน**: กินเขต Fresnel 60%, Fade Margin ต่ำ หรือความถี่ต่ำกว่า LUF / สายอากาศไม่เหมาะกับมุมยิง
+  - 🔴 **ติดภูเขา / อยู่ใน Skip Zone**: ภูเขาหรือความโค้งโลกบัง LOS หรือความถี่ HF สูงจนเกิด Skip Zone
+- **แผงด้านล่าง**: สลับแท็บดูระหว่าง **กราฟหน้าตัดภูมิประเทศ / HF 24 ชม.** กับ **Link Budget & รายละเอียด** และสามารถกดปุ่ม **พับเก็บ / ขยาย** เพื่อดูแผนที่เต็มจอ
+- **เคล็ดลับโหมด AM (HF)**: หากเห็นวงแหวนสีแดง **Skip Zone** ครอบสถานี Rx ให้กดปุ่ม **`ใช้ FOT แนะนำ`** เพื่อให้ระบบปรับความถี่ลงมาอยู่ในช่วงที่สะท้อนชั้น F2 กลับลงมาถึงสถานีลูกข่ายได้
+
+### ขั้นตอนที่ 5 — ส่งออกรายงาน (CSV & PDF)
+- กด **`CSV`** ที่มุมขวาบน เพื่อดาวน์โหลดไฟล์ตารางแผนการสื่อสาร (เข้ารหัส UTF-8 BOM เปิดใน Excel ภาษาไทยไม่เพี้ยน)
+- กด **`พิมพ์ PDF`** เพื่อเปิดหน้าต่างพิมพ์เอกสารแผนการสื่อสารขนาด **A4** แบบขาว-ดำอ่านง่าย (เลือก *Save as PDF* ได้ทันที)
+
+---
+
+## 🛠️ การรันและพัฒนาในเครื่อง (Local Development)
 
 ```bash
+# 1. โคลนรีโพซิทอรี
+git clone https://github.com/kaijiewpoo/commplan-th.git
+cd commplan-th
+
+# 2. ติดตั้งแพ็กเกจ
 npm install
+
+# 3. รันโหมดพัฒนา (Dev Server)
 npm run dev
-```
 
-## การ Build และ Deploy บน GitHub Pages
-
-```bash
+# 4. Build สำหรับ Production
 npm run build
 ```
 
-เมื่อ Push โค้ดขึ้น Branch `main` ระบบ GitHub Actions (`.github/workflows/deploy.yml`) จะ Build และ Deploy ไปยัง `https://kaijiewpoo.github.io/commplan-th/` อัตโนมัติ
+---
+
+## 📁 โครงสร้างโปรเจกต์
+
+```text
+commplan-th/
+├── .github/workflows/deploy.yml       # GitHub Actions Build & Deploy -> GitHub Pages
+├── src/
+│   ├── data/presets.json              # ฐานข้อมูลวิทยุ สายอากาศ ความถี่ และสถานการณ์จำลองไทย
+│   ├── utils/
+│   │   ├── geo.js                     # Haversine, Azimuth, Great-circle path, WGS84 <-> MGRS
+│   │   ├── elevation.js               # Open-Elevation -> OpenTopoData SRTM30m -> Offline Terrain Sim
+│   │   ├── fmPropagation.js           # K=4/3, LOS, 1st Fresnel Zone 60%, Knife-Edge Diffraction, Link Budget
+│   │   ├── amPropagation.js           # Thailand 6°N–20°N Ionosphere (LUF/FOT/MUF/foF2), Skip Zone
+│   │   └── exportReport.js            # ส่งออกรายงาน CSV (UTF-8 BOM)
+│   └── components/
+│       ├── TacticalHudCard.jsx        # การ์ด Glassmorphism พร้อมขีดมุม Tactical Brackets 4 มุม
+│       ├── TacticalMap.jsx            # แผนที่ Leaflet 100% Full-Screen + Tx Radar Pulse + Skip Zone
+│       ├── SummaryCards.jsx           # แถบ HUD Stats ลอยด้านบน (พับเก็บได้)
+│       ├── StationCard.jsx            # ตั้งค่าสถานี Tx/Rx และแปลงพิกัด MGRS Real-time
+│       ├── ElevationProfileChart.jsx  # กราฟหน้าตัดภูมิประเทศ Recharts แบบโปร่งใส
+│       ├── AmPropagationChart.jsx     # กราฟพยากรณ์ HF 24 ชม. และแผนภาพมุมยิง Takeoff Angle
+│       ├── LinkBudgetPanel.jsx        # รายละเอียด Link Budget, Radio Horizon และ Skip Zone
+│       ├── UserGuideModal.jsx         # หน้าต่างคู่มือแนะนำการใช้งานในตัวแอป
+│       └── PrintReport.jsx            # เทมเพลตพิมพ์รายงาน PDF ขนาด A4
+└── vite.config.js                     # ตั้งค่า base: '/commplan-th/' สำหรับ GitHub Pages
+```
+
+---
+
+## 🚀 การ Deploy ขึ้น GitHub Pages
+
+โปรเจกต์ตั้งค่า `vite.config.js` (`base: '/commplan-th/'`) และ `.github/workflows/deploy.yml` ไว้เรียบร้อยแล้ว:
+1. เปิด **Settings → Pages** บน GitHub แล้วตั้ง **Source** เป็น **GitHub Actions**
+2. ทุกครั้งที่ `git push` ขึ้น Branch `main` ระบบจะ Build และอัปเดตหน้าเว็บที่ **[https://kaijiewpoo.github.io/commplan-th/](https://kaijiewpoo.github.io/commplan-th/)** อัตโนมัติ

@@ -17,6 +17,7 @@ import {
   Mountain,
   Waves,
   Gauge,
+  BookOpen,
 } from 'lucide-react';
 import presets from './data/presets.json';
 import {
@@ -37,6 +38,7 @@ import ElevationProfileChart from './components/ElevationProfileChart';
 import AmPropagationChart from './components/AmPropagationChart';
 import LinkBudgetPanel from './components/LinkBudgetPanel';
 import PrintReport from './components/PrintReport';
+import UserGuideModal from './components/UserGuideModal';
 
 function buildStationState(presetStation) {
   const radio =
@@ -85,6 +87,7 @@ export default function App() {
   const [isHudStatsCollapsed, setIsHudStatsCollapsed] = useState(false);
   const [isBottomOpen, setIsBottomOpen] = useState(true);
   const [bottomTab, setBottomTab] = useState('chart'); // 'chart' | 'budget'
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
 
   const fetchIdRef = useRef(0);
 
@@ -441,8 +444,17 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Right: Export CSV & Print PDF */}
+              {/* Right: Guide + Export CSV & Print PDF */}
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsGuideOpen(true)}
+                  className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-950/40 px-2.5 py-1 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20"
+                  title="เปิดคู่มือแนะนำการใช้งาน"
+                >
+                  <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="hidden sm:inline">คู่มือใช้งาน</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleExportCsv}
@@ -807,6 +819,12 @@ export default function App() {
             )}
           </TacticalHudCard>
         </section>
+        {/* Built-in Tactical User Guide Modal */}
+        <UserGuideModal
+          isOpen={isGuideOpen}
+          onClose={() => setIsGuideOpen(false)}
+          currentMode={mode}
+        />
       </div>
 
       {/* Print-Friendly A4 PDF Report */}
