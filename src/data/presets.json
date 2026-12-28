@@ -2,7 +2,7 @@
   "radios": [
     {
       "id": "handheld",
-      "name": "Handheld (วิทยุมือถือ)",
+      "name": "Handheld (วิทยุมือถือมาตรฐาน)",
       "shortName": "Handheld 5W",
       "powerLabel": "5 W",
       "powerW": 5,
@@ -17,7 +17,7 @@
     },
     {
       "id": "manpack",
-      "name": "Manpack (วิทยุสะพายหลัง)",
+      "name": "Manpack (วิทยุสะพายหลังมาตรฐาน)",
       "shortName": "Manpack 15–20W",
       "powerLabel": "15–20 W",
       "powerW": 20,
@@ -59,6 +59,66 @@
       "defaultAntennaId": "collinear",
       "supportedModes": ["FM", "AM"],
       "description": "สถานีแม่ข่ายประจำที่หรือศูนย์อำนวยการ กำลังส่งสูง 100 วัตต์ พร้อมเสาอากาศสูง"
+    },
+    {
+      "id": "prc77",
+      "name": "AN/PRC-77 (VHF ยุทธวิธี 30–76 MHz)",
+      "shortName": "PRC-77 4W",
+      "powerLabel": "4 W",
+      "powerW": 4,
+      "minPowerW": 1.5,
+      "maxPowerW": 4,
+      "rxSensitivityDbm": -115,
+      "cableLossDb": 0.5,
+      "defaultAntHeightM": 2.5,
+      "defaultAntennaId": "whip",
+      "supportedModes": ["FM"],
+      "description": "วิทยุสนามสะพายหลัง VHF Low Band ยุทธวิธีคลาสสิก กำลังส่ง 1.5–4 W"
+    },
+    {
+      "id": "prc152",
+      "name": "AN/PRC-152 / Harris Multi-band",
+      "shortName": "PRC-152 5W",
+      "powerLabel": "5 W",
+      "powerW": 5,
+      "minPowerW": 1,
+      "maxPowerW": 5,
+      "rxSensitivityDbm": -118,
+      "cableLossDb": 0.5,
+      "defaultAntHeightM": 1.8,
+      "defaultAntennaId": "whip",
+      "supportedModes": ["FM"],
+      "description": "วิทยุยุทธวิธีมือถือย่านกว้าง VHF/UHF (30–512 MHz) กำลังส่ง 5 วัตต์"
+    },
+    {
+      "id": "harris_hf",
+      "name": "Harris RF-7800H / Codan HF Manpack",
+      "shortName": "HF Manpack 20W",
+      "powerLabel": "20 W",
+      "powerW": 20,
+      "minPowerW": 5,
+      "maxPowerW": 20,
+      "rxSensitivityDbm": -120,
+      "cableLossDb": 1.0,
+      "defaultAntHeightM": 6.0,
+      "defaultAntennaId": "as2259",
+      "supportedModes": ["AM"],
+      "description": "วิทยุ HF/ALE ทางยุทธวิธี 1.5–60 MHz กำลังส่ง 20W PEP สำหรับชุดลาดตระเวน NVIS"
+    },
+    {
+      "id": "icom_mobile",
+      "name": "ICOM IC-2300H / Motorola Mobile VHF",
+      "shortName": "ICOM/Moto 65W",
+      "powerLabel": "65 W",
+      "powerW": 65,
+      "minPowerW": 25,
+      "maxPowerW": 65,
+      "rxSensitivityDbm": -120,
+      "cableLossDb": 1.5,
+      "defaultAntHeightM": 5.0,
+      "defaultAntennaId": "collinear",
+      "supportedModes": ["FM"],
+      "description": "วิทยุโมบายล์ราชการ/กู้ภัย VHF 136–174 MHz กำลังส่งสูงสุด 65 วัตต์"
     }
   ],
   "antennas": [
@@ -99,6 +159,18 @@
       "description": "สายอากาศควอเตอร์เวฟพร้อมกราวด์เพลน อัตราขยาย 2 dBi นิยมติดตั้งบนรถหรือหลังคาอาคาร"
     },
     {
+      "id": "oe254",
+      "name": "OE-254/GRC (เสาสนาม VHF รอบทิศทาง)",
+      "shortName": "OE-254 (3 dBi)",
+      "gainDbi": 3,
+      "highAngleGainDbi": -4,
+      "lowAngleGainDbi": 3,
+      "modes": ["FM"],
+      "polarization": "แนวตั้ง (Vertical Biconical)",
+      "pattern": "รอบทิศทาง 30–88 MHz",
+      "description": "สายอากาศสนามยุทธวิธี VHF ยอดนิยม ติดตั้งบนเสาสูง 10–12 เมตร ขยายระยะติดต่อชัดเจน"
+    },
+    {
       "id": "collinear",
       "name": "Collinear (สายอากาศคอลลิเนียร์)",
       "shortName": "Collinear (6 dBi)",
@@ -133,7 +205,25 @@
       "polarization": "แนวนอน มุมสูง 70°–90°",
       "pattern": "พุ่งขึ้นแนวดิ่ง (Near Vertical)",
       "description": "สายอากาศ HF แบบ Inverted-V ติดตั้งสูงประมาณ 0.15–0.25λ ให้เกน 4 dBi ที่มุมสูง ลด Skip Zone ในพื้นที่ภูเขา"
+    },
+    {
+      "id": "as2259",
+      "name": "AS-2259/GR (Crossed Inverted-V NVIS)",
+      "shortName": "AS-2259 (4.5 dBi สูง)",
+      "gainDbi": 4.5,
+      "highAngleGainDbi": 4.5,
+      "lowAngleGainDbi": -1.5,
+      "modes": ["AM"],
+      "polarization": "Omnidirectional NVIS",
+      "pattern": "พุ่งขึ้นแนวดิ่งรอบทิศ 2–30 MHz",
+      "description": "สายอากาศ NVIS มาตรฐานทหารแบบไขว้ 4 แขน กางง่ายในป่า ครอบคลุมรอบทิศ 0–480 กม."
     }
+  ],
+  "clutterProfiles": [
+    { "id": "open", "label": "พื้นที่เปิดโล่ง / ภูเขาโล่ง (0 dB)", "lossDb": 0 },
+    { "id": "rural", "label": "ชนบท / ไม้พุ่มกระจาย (+4 dB)", "lossDb": 4 },
+    { "id": "forest", "label": "ป่าทึบ / สวนยาง (+8 dB)", "lossDb": 8 },
+    { "id": "urban", "label": "เขตเมือง / อาคารหนาแน่น (+12 dB)", "lossDb": 12 }
   ],
   "fmFrequencyPresets": [
     { "label": "VHF ยุทธวิธี (48.500 MHz)", "freqMHz": 48.5, "band": "VHF Low" },
@@ -148,6 +238,26 @@
     { "label": "HF 40m NVIS กลางวัน (7.100 MHz)", "freqMHz": 7.1, "band": "HF NVIS" },
     { "label": "HF 30m Skywave (10.125 MHz)", "freqMHz": 10.125, "band": "HF Skywave" },
     { "label": "HF 20m Skywave ไกล (14.250 MHz)", "freqMHz": 14.25, "band": "HF Skywave" }
+  ],
+  "thailandLandmarks": [
+    { "name": "กรุงเทพฯ (สนามหลวง)", "lat": 13.7563, "lon": 100.5018 },
+    { "name": "ดอยอินทนนท์ (เชียงใหม่)", "lat": 18.5875, "lon": 98.4867 },
+    { "name": "ดอยสุเทพ (เชียงใหม่)", "lat": 18.8049, "lon": 98.9216 },
+    { "name": "แม่ฮ่องสอน (ตัวเมือง)", "lat": 19.302, "lon": 97.9654 },
+    { "name": "แม่สาย (เชียงราย)", "lat": 20.4335, "lon": 99.8832 },
+    { "name": "แม่สอด (ตาก)", "lat": 16.713, "lon": 98.5706 },
+    { "name": "พิษณุโลก (ค่ายสมเด็จพระนเรศวร)", "lat": 16.8211, "lon": 100.2659 },
+    { "name": "ลพบุรี (ศูนย์การบินทหารบก)", "lat": 14.7995, "lon": 100.6534 },
+    { "name": "นครราชสีมา (ค่ายสุรนารี)", "lat": 14.9619, "lon": 102.0977 },
+    { "name": "อุบลราชธานี", "lat": 15.2448, "lon": 104.8473 },
+    { "name": "อุดรธานี", "lat": 17.4156, "lon": 102.7872 },
+    { "name": "สังขละบุรี (กาญจนบุรี)", "lat": 15.1544, "lon": 98.4547 },
+    { "name": "สัตหีบ (ชลบุรี)", "lat": 12.6664, "lon": 100.9007 },
+    { "name": "สุราษฎร์ธานี", "lat": 9.1382, "lon": 99.3217 },
+    { "name": "หาดใหญ่ (สงขลา)", "lat": 7.0086, "lon": 100.4747 },
+    { "name": "ยะลา", "lat": 6.5411, "lon": 101.2804 },
+    { "name": "เบตง (ยะลา)", "lat": 5.7743, "lon": 101.0723 },
+    { "name": "ภูเก็ต", "lat": 7.8804, "lon": 98.3923 }
   ],
   "thailandScenarios": [
     {
@@ -167,13 +277,23 @@
       "rx": { "name": "ลูกข่าย แม่ฮ่องสอน", "lat": 19.302, "lon": 97.9654, "radioId": "manpack", "antennaId": "whip", "antHeightM": 3 }
     },
     {
+      "id": "cm_mhs_relay",
+      "name": "เชียงใหม่ → ดอยอินทนนท์ (Relay) → แม่ฮ่องสอน",
+      "mode": "FM",
+      "freqMHz": 155.25,
+      "relayEnabled": true,
+      "tx": { "name": "แม่ข่าย เชียงใหม่", "lat": 18.7883, "lon": 98.9853, "radioId": "base", "antennaId": "collinear", "antHeightM": 25 },
+      "relay": { "name": "สถานีทวนสัญญาณ ดอยอินทนนท์", "lat": 18.5875, "lon": 98.4867, "radioId": "base", "antennaId": "collinear", "antHeightM": 20 },
+      "rx": { "name": "ลูกข่าย แม่ฮ่องสอน", "lat": 19.302, "lon": 97.9654, "radioId": "manpack", "antennaId": "oe254", "antHeightM": 10 }
+    },
+    {
       "id": "kan_lri_nvis",
       "name": "สังขละบุรี ↔ ลพบุรี (AM HF/NVIS)",
       "mode": "AM",
       "freqMHz": 7.1,
       "timeSlot": "day",
       "tx": { "name": "ศูนย์สื่อสาร ลพบุรี", "lat": 14.7995, "lon": 100.6534, "radioId": "base", "antennaId": "nvis_inv_v", "antHeightM": 10 },
-      "rx": { "name": "ชุดลาดตระเวน สังขละบุรี", "lat": 15.1544, "lon": 98.4547, "radioId": "manpack", "antennaId": "nvis_inv_v", "antHeightM": 6 }
+      "rx": { "name": "ชุดลาดตระเวน สังขละบุรี", "lat": 15.1544, "lon": 98.4547, "radioId": "harris_hf", "antennaId": "as2259", "antHeightM": 6 }
     },
     {
       "id": "bkk_cm_skip",
@@ -190,7 +310,7 @@
       "mode": "FM",
       "freqMHz": 152.5,
       "tx": { "name": "แม่ข่าย หาดใหญ่", "lat": 7.0086, "lon": 100.4747, "radioId": "base", "antennaId": "yagi", "antHeightM": 30 },
-      "rx": { "name": "ลูกข่าย ยะลา", "lat": 6.5411, "lon": 101.2804, "radioId": "mobile", "antennaId": "collinear", "antHeightM": 12 }
+      "rx": { "name": "ลูกข่าย ยะลา", "lat": 6.5411, "lon": 101.2804, "radioId": "icom_mobile", "antennaId": "collinear", "antHeightM": 12 }
     }
   ]
 }

@@ -48,6 +48,7 @@ export function analyzeFmLink({
   txCableLossDb,
   rxCableLossDb,
   rxSensitivityDbm,
+  clutterLossDb = 0,
 }) {
   if (!elevationPoints || elevationPoints.length < 2) {
     return null;
@@ -170,7 +171,8 @@ export function analyzeFmLink({
   // Path Loss & Link Budget
   const fsplDb = calculateFsplDb(dTotal, freqMHz);
   const diffractionLossDb = calculateKnifeEdgeLossDb(worstNu);
-  const totalPathLossDb = fsplDb + diffractionLossDb;
+  const safeClutterLossDb = Math.max(0, Number(clutterLossDb) || 0);
+  const totalPathLossDb = fsplDb + diffractionLossDb + safeClutterLossDb;
 
   const txPowerDbm = wattsToDbm(txPowerW);
   const eirpDbm = txPowerDbm + txGainDbi - txCableLossDb;
@@ -250,6 +252,7 @@ export function analyzeFmLink({
     radioHorizonEffectiveKm,
     fsplDb,
     diffractionLossDb,
+    clutterLossDb: safeClutterLossDb,
     totalPathLossDb,
     txPowerDbm,
     eirpDbm,

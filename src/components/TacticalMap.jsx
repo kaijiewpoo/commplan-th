@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { Layers, Maximize2, Plus, Minus, Crosshair, AlertTriangle } from 'lucide-react';
-import { EARTH_RADIUS_KM, latLonToMgrs } from '../utils/geo';
+import { EARTH_RADIUS_KM, latLonToMgrs, haversineDistanceKm, calculateBearing } from '../utils/geo';
+import PlaceSearchBox from './PlaceSearchBox';
 
 const TILE_LAYERS = {
   osm_tactical: {
@@ -25,10 +26,7 @@ const TILE_LAYERS = {
 };
 
 function createTacticalMarkerIcon(role) {
-  const isTx = role === 'tx';
-
-  if (isTx) {
-    // Tx beacon with dual animated radar pulse rings
+  if (role === 'tx') {
     return L.divIcon({
       className: 'custom-tactical-marker-tx',
       iconSize: [56, 56],
@@ -56,7 +54,26 @@ function createTacticalMarkerIcon(role) {
     });
   }
 
-  // Rx tactical diamond/circle target marker
+  if (role === 'relay') {
+    return L.divIcon({
+      className: 'custom-tactical-marker-relay',
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+      html: `
+        <div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;">
+          <div style="
+            width:30px;height:30px;border-radius:6px;transform:rotate(45deg);
+            background:rgba(8,24,32,0.92);border:2.5px solid #22d3ee;
+            display:flex;align-items:center;justify-content:center;
+            box-shadow:0 0 16px rgba(34,211,238,0.65);
+          ">
+            <span style="transform:rotate(-45deg);color:#67e8f9;font-family:'JetBrains Mono',monospace;font-size:9.5px;font-weight:700;">RLY</span>
+          </div>
+        </div>
+      `,
+    });
+  }
+
   return L.divIcon({
     className: 'custom-tactical-marker-rx',
     iconSize: [40, 40],
@@ -116,29 +133,42 @@ function generateGeodesicRing(latDeg, lonDeg, radiusKm, steps = 72) {
   return coords;
 }
 
+function statusToColor(statusCode) {
+  if (statusCode === 'blocked') return '#ef4444';
+  if (statusCode === 'weak') return '#fbbf24';
+  return '#34d399';
+}
+
 export default function TacticalMap({
   tx,
   rx,
+  relay,
+  relayEnabled,
   mode,
   distanceKm,
   bearing,
   fmResult,
+  relaySummary,
   amResult,
+  landmarks,
   pickMode,
   onMoveStation,
   onMoveStationEnd,
   onClearPickMode,
+  onPlaceSearchSelect,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const tileLayerRef = useRef(null);
   const txMarkerRef = useRef(null);
   const rxMarkerRef = useRef(null);
+  const relayMarkerRef = useRef(null);
   const overlaysRef = useRef(null);
   const pickModeRef = useRef(pickMode);
   const callbacksRef = useRef({ onMoveStation, onMoveStationEnd, onClearPickMode });
 
   const [baseLayerKey, setBaseLayerKey] = useState('osm_tactical');
+  const [cursorCoords, setCursorCoords] = useState(null);
 
   pickModeRef.current = pickMode;
   callbacksRef.current = { onMoveStation, onMoveStationEnd, onClearPickMode };
@@ -150,7 +180,7 @@ export default function TacticalMap({
     const map = L.map(containerRef.current, {
       center: [13.7563, 100.5018],
       zoom: 6,
-      zoomControl: false, // Custom tactical zoom buttons on right HUD
+      zoomControl: false,
       preferCanvas: false,
     });
 
@@ -204,6 +234,21 @@ export default function TacticalMap({
       callbacksRef.current.onClearPickMode();
     });
 
+    // Live ATAK Cursor MGRS / WGS84 tracking
+    map.on('mousemove', (e) => {
+      const lat = e.latlng.lat;
+      const lon = e.latlng.lng;
+      setCursorCoords({
+        lat,
+        lon,
+        mgrs: latLonToMgrs(lat, lon),
+      });
+    });
+
+    map.on('mouseout', () => {
+      setCursorCoords(null);
+    });
+
     txMarkerRef.current = txMarker;
     rxMarkerRef.current = rxMarker;
     mapRef.current = map;
@@ -212,7 +257,11 @@ export default function TacticalMap({
       [tx.lat, tx.lon],
       [rx.lat, rx.lon],
     ]);
-    map.fitBounds(bounds, { paddingTopLeft: [360, 120], paddingBottomRight: [80, 260], maxZoom: 11 });
+    map.fitBounds(bounds, {
+      paddingTopLeft: [360, 120],
+      paddingBottomRight: [80, 260],
+      maxZoom: 11,
+    });
 
     const onResize = () => map.invalidateSize();
     window.addEventListener('resize', onResize);
@@ -223,6 +272,50 @@ export default function TacticalMap({
       mapRef.current = null;
     };
   }, []);
+
+  // Manage draggable Relay marker lifecycle
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const shouldShowRelay = mode === 'FM' && relayEnabled && relay;
+
+    if (shouldShowRelay) {
+      if (!relayMarkerRef.current) {
+        const m = L.marker([relay.lat, relay.lon], {
+          draggable: true,
+          icon: createTacticalMarkerIcon('relay'),
+          zIndexOffset: 580,
+        }).addTo(map);
+
+        m.on('drag', (e) => {
+          const { lat, lng } = e.target.getLatLng();
+          callbacksRef.current.onMoveStation('relay', Number(lat.toFixed(6)), Number(lng.toFixed(6)));
+        });
+        m.on('dragend', (e) => {
+          const { lat, lng } = e.target.getLatLng();
+          callbacksRef.current.onMoveStationEnd('relay', Number(lat.toFixed(6)), Number(lng.toFixed(6)));
+        });
+        relayMarkerRef.current = m;
+      } else {
+        relayMarkerRef.current.setLatLng([relay.lat, relay.lon]);
+      }
+
+      relayMarkerRef.current.bindPopup(`
+        <div style="min-width:200px;font-size:12px;">
+          <div style="font-weight:700;color:#22d3ee;margin-bottom:4px;letter-spacing:0.04em;">[RLY] ทวนสัญญาณ: ${relay.name}</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#e2e8f0;letter-spacing:0.04em;">
+            LAT/LON: ${relay.lat.toFixed(5)}, ${relay.lon.toFixed(5)}<br/>
+            MGRS: <span style="color:#67e8f9;">${latLonToMgrs(relay.lat, relay.lon)}</span>
+          </div>
+          <div style="margin-top:5px;color:#94a3b8;font-size:10.5px;">ลากหมุดไปวางบนยอดเขา/จุดสูงเพื่อทวนสัญญาณ</div>
+        </div>
+      `);
+    } else if (relayMarkerRef.current) {
+      map.removeLayer(relayMarkerRef.current);
+      relayMarkerRef.current = null;
+    }
+  }, [mode, relayEnabled, relay]);
 
   // Switch tile layer and tone filter
   useEffect(() => {
@@ -254,7 +347,7 @@ export default function TacticalMap({
     container.style.cursor = pickMode ? 'crosshair' : '';
   }, [pickMode]);
 
-  // Sync markers, RF beam path, obstruction markers, and AM Skip Zone donut
+  // Sync markers, RF beam path(s), obstruction markers, and AM Skip Zone donut
   useEffect(() => {
     const map = mapRef.current;
     const overlays = overlaysRef.current;
@@ -287,72 +380,88 @@ export default function TacticalMap({
 
     overlays.clearLayers();
 
-    const activeStatus = mode === 'FM' ? fmResult?.statusCode : amResult?.statusCode;
-    const lineColor =
-      activeStatus === 'blocked'
-        ? '#ef4444'
-        : activeStatus === 'weak'
-          ? '#fbbf24'
-          : '#34d399';
-
-    // Subtle outer glow path
-    L.polyline(
-      [
-        [tx.lat, tx.lon],
-        [rx.lat, rx.lon],
-      ],
-      {
-        color: lineColor,
-        weight: 8,
-        opacity: 0.18,
-        interactive: false,
-      }
-    ).addTo(overlays);
-
-    // Primary tactical RF path polyline
-    const pathLine = L.polyline(
-      [
-        [tx.lat, tx.lon],
-        [rx.lat, rx.lon],
-      ],
-      {
-        color: lineColor,
-        weight: 2.8,
-        opacity: 0.95,
-        dashArray: mode === 'AM' ? '8, 6' : activeStatus === 'blocked' ? '6, 5' : null,
-      }
-    ).addTo(overlays);
-
-    pathLine.bindTooltip(
-      `${distanceKm.toFixed(1)} KM • AZ ${bearing.azimuth.toFixed(1)}° (${bearing.cardinalEn})`,
-      {
-        permanent: true,
-        direction: 'center',
-        className: 'tactical-tooltip',
-      }
-    );
-
-    // FM Mode: mark worst terrain obstruction point on the map
-    if (
-      mode === 'FM' &&
-      fmResult?.worstPoint &&
-      (fmResult.isLosBlocked || !fmResult.isFresnel60Clear)
-    ) {
-      const wp = fmResult.worstPoint;
-      const obsMarker = L.marker([wp.lat, wp.lon], {
-        icon: createObstructionIcon(),
-        interactive: true,
-      }).addTo(overlays);
-
-      obsMarker.bindTooltip(
-        fmResult.isLosBlocked
-          ? `▲ จุดติดภูเขา (${wp.elevationM} ม.) ที่ ${wp.distanceKm} กม.`
-          : `▲ รุกล้ำ Fresnel 60% (${wp.fresnelPct}%) ที่ ${wp.distanceKm} กม.`,
+    const drawLeg = (pA, pB, statusCode, labelPrefix, fmLegResult, dashed = false) => {
+      const color = statusToColor(statusCode);
+      L.polyline(
+        [
+          [pA.lat, pA.lon],
+          [pB.lat, pB.lon],
+        ],
         {
-          direction: 'top',
-          className: 'skipzone-tooltip',
+          color,
+          weight: 8,
+          opacity: 0.16,
+          interactive: false,
+        }
+      ).addTo(overlays);
+
+      const line = L.polyline(
+        [
+          [pA.lat, pA.lon],
+          [pB.lat, pB.lon],
+        ],
+        {
+          color,
+          weight: 2.8,
+          opacity: 0.95,
+          dashArray: dashed || statusCode === 'blocked' ? '6, 5' : null,
+        }
+      ).addTo(overlays);
+
+      const d = haversineDistanceKm(pA.lat, pA.lon, pB.lat, pB.lon);
+      const b = calculateBearing(pA.lat, pA.lon, pB.lat, pB.lon);
+      line.bindTooltip(
+        `${labelPrefix}${d.toFixed(1)} KM • AZ ${b.azimuth.toFixed(1)}° (${b.cardinalEn})`,
+        {
+          permanent: true,
+          direction: 'center',
+          className: 'tactical-tooltip',
         }
       );
+
+      if (
+        fmLegResult?.worstPoint &&
+        (fmLegResult.isLosBlocked || !fmLegResult.isFresnel60Clear)
+      ) {
+        const wp = fmLegResult.worstPoint;
+        const obsMarker = L.marker([wp.lat, wp.lon], {
+          icon: createObstructionIcon(),
+          interactive: true,
+        }).addTo(overlays);
+
+        obsMarker.bindTooltip(
+          fmLegResult.isLosBlocked
+            ? `▲ ${labelPrefix}ติดภูเขา (${wp.elevationM} ม.) ที่ ${wp.distanceKm} กม.`
+            : `▲ ${labelPrefix}รุกล้ำ Fresnel 60% (${wp.fresnelPct}%)`,
+          {
+            direction: 'top',
+            className: 'skipzone-tooltip',
+          }
+        );
+      }
+    };
+
+    if (mode === 'FM' && relayEnabled && relay && relaySummary) {
+      // Faint direct reference line
+      L.polyline(
+        [
+          [tx.lat, tx.lon],
+          [rx.lat, rx.lon],
+        ],
+        {
+          color: '#64748b',
+          weight: 1.2,
+          opacity: 0.45,
+          dashArray: '4, 6',
+          interactive: false,
+        }
+      ).addTo(overlays);
+
+      drawLeg(tx, relay, relaySummary.leg1?.statusCode || 'clear', 'L1: ', relaySummary.leg1);
+      drawLeg(relay, rx, relaySummary.leg2?.statusCode || 'clear', 'L2: ', relaySummary.leg2);
+    } else {
+      const activeStatus = mode === 'FM' ? fmResult?.statusCode : amResult?.statusCode;
+      drawLeg(tx, rx, activeStatus || 'clear', '', mode === 'FM' ? fmResult : null, mode === 'AM');
     }
 
     // AM Mode: Ground Wave circle + Skip Zone warning ring around Tx
@@ -396,15 +505,19 @@ export default function TacticalMap({
         }
       }
     }
-  }, [tx, rx, mode, distanceKm, bearing, fmResult, amResult]);
+  }, [tx, rx, relay, relayEnabled, mode, distanceKm, bearing, fmResult, relaySummary, amResult]);
 
   const handleFitBounds = () => {
     const map = mapRef.current;
     if (!map) return;
-    const bounds = L.latLngBounds([
+    const pts = [
       [tx.lat, tx.lon],
       [rx.lat, rx.lon],
-    ]);
+    ];
+    if (mode === 'FM' && relayEnabled && relay) {
+      pts.push([relay.lat, relay.lon]);
+    }
+    const bounds = L.latLngBounds(pts);
     const isDesktop = window.innerWidth >= 1024;
     map.fitBounds(bounds, {
       paddingTopLeft: isDesktop ? [380, 130] : [40, 120],
@@ -413,19 +526,30 @@ export default function TacticalMap({
     });
   };
 
+  const handleSearchSelect = (role, item) => {
+    onPlaceSearchSelect(role, item);
+    mapRef.current?.flyTo([item.lat, item.lon], Math.max(mapRef.current.getZoom(), 9), {
+      duration: 0.9,
+    });
+  };
+
   return (
     <div className="absolute inset-0 z-0 h-full w-full">
       {/* 100% Full-Screen Leaflet Canvas */}
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Pick-Mode Crosshair Banner (Floating Top Center) */}
+      {/* Pick-Mode Crosshair Banner */}
       {pickMode && (
         <div className="pointer-events-auto fixed top-16 left-1/2 z-[1200] -translate-x-1/2">
           <div className="flex items-center gap-3 rounded-lg border border-emerald-400/70 bg-[#0a120d]/90 px-4 py-2 text-xs text-emerald-200 shadow-[0_0_24px_rgba(16,185,129,0.4)] backdrop-blur-md">
             <Crosshair className="h-4 w-4 animate-pulse text-emerald-400" />
             <span className="font-semibold">
               คลิกบนแผนที่เพื่อปักหมุดสถานี{' '}
-              {pickMode === 'tx' ? 'Tx (แม่ข่าย)' : 'Rx (ลูกข่าย)'}
+              {pickMode === 'tx'
+                ? 'Tx (แม่ข่าย)'
+                : pickMode === 'relay'
+                  ? 'Relay (ทวนสัญญาณ)'
+                  : 'Rx (ลูกข่าย)'}
             </span>
             <button
               type="button"
@@ -438,8 +562,16 @@ export default function TacticalMap({
         </div>
       )}
 
-      {/* Floating Right Map Controls (Layer Switcher + Zoom + Fit Bounds) */}
-      <div className="pointer-events-auto fixed top-[220px] right-3 z-[1050] flex flex-col items-end gap-2 lg:top-[152px]">
+      {/* Floating Right Map Controls: Search + Layers + Zoom + Cursor MGRS */}
+      <div className="pointer-events-auto fixed top-[220px] right-3 z-[1060] flex flex-col items-end gap-2 lg:top-[152px]">
+        {/* Thailand Place Search Box */}
+        <PlaceSearchBox
+          landmarks={landmarks}
+          relayEnabled={relayEnabled}
+          mode={mode}
+          onSelectLocation={handleSearchSelect}
+        />
+
         {/* Map Layer Switcher */}
         <div className="flex flex-col gap-1 rounded-lg border border-emerald-500/25 bg-[#0a120d]/75 p-1 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-md">
           <div className="flex items-center gap-1 px-1.5 pt-0.5 text-[10px] font-semibold tracking-wider text-emerald-400/80 uppercase">
@@ -484,13 +616,24 @@ export default function TacticalMap({
             type="button"
             onClick={handleFitBounds}
             className="flex h-8 w-8 items-center justify-center text-emerald-400 transition hover:bg-emerald-500/20 hover:text-emerald-200"
-            title="จัดกึ่งกลางเส้นทาง Tx ↔ Rx"
+            title="จัดกึ่งกลางเส้นทาง"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* AM Skip Zone / FM Obstruction quick badge */}
+        {/* Live ATAK Cursor Coordinates HUD */}
+        {cursorCoords && (
+          <div className="hidden rounded-lg border border-emerald-500/30 bg-[#0a120d]/80 px-2.5 py-1.5 text-right font-mono text-[10px] tracking-wider shadow-[0_0_16px_rgba(0,0,0,0.65)] backdrop-blur-md sm:block">
+            <div className="text-[9px] text-emerald-400/75">CURSOR GRID (MGRS)</div>
+            <div className="font-bold text-emerald-400">{cursorCoords.mgrs}</div>
+            <div className="text-slate-300">
+              {cursorCoords.lat.toFixed(5)}, {cursorCoords.lon.toFixed(5)}
+            </div>
+          </div>
+        )}
+
+        {/* AM Skip Zone quick badge */}
         {mode === 'AM' && amResult?.hasSkipZone && (
           <div className="max-w-[205px] rounded-lg border border-red-500/50 bg-[#1a0a0a]/85 px-2.5 py-1.5 text-[10.5px] text-red-200 shadow-[0_0_16px_rgba(239,68,68,0.35)] backdrop-blur-md">
             <div className="flex items-center gap-1 font-bold text-red-400">

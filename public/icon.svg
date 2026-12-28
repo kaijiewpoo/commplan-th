@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#050a07"/>
+  <rect x="28" y="28" width="456" height="456" rx="72" fill="#0a120d" stroke="#10b981" stroke-width="10" stroke-opacity="0.45"/>
+  <path d="M56 128 V56 H128 M456 128 V56 H384 M56 384 V456 H128 M456 384 V456 H384" fill="none" stroke="#34d399" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="145" fill="none" stroke="#34d399" stroke-width="8" stroke-dasharray="18 14" stroke-opacity="0.5"/>
+  <circle cx="256" cy="256" r="92" fill="none" stroke="#34d399" stroke-width="10" stroke-opacity="0.8"/>
+  <circle cx="256" cy="256" r="34" fill="#34d399"/>
+  <text x="256" y="425" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="44" font-weight="700" letter-spacing="6">COMMPLAN</text>
+</svg>

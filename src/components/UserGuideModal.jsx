@@ -234,7 +234,7 @@ export default function UserGuideModal({ isOpen, onClose, currentMode }) {
                     </h4>
                     <ul className="list-disc space-y-1 pl-4 text-[11px] text-slate-300">
                       <li>เพิ่มความสูงเสาอากาศ (AGL) หรือย้ายสถานีขึ้นยอดเนิน/ที่สูง</li>
-                      <li>วางแผนตั้งสถานีทวนสัญญาณ (Repeater) บริเวณจุดสีแดง ▲</li>
+                      <li>เปิดโหมด <strong>สถานีทวนสัญญาณ (Relay)</strong> แล้วลากหมุด <span className="font-mono text-cyan-300">RLY</span> ไปวางบนยอดเขาเพื่อวิเคราะห์ 2 ช่วง (Tx→RLY และ RLY→Rx)</li>
                       <li>สลับไปใช้โหมด <strong>AM (HF/NVIS)</strong> เพื่อส่งคลื่นสะท้อนชั้นบรรยากาศข้ามภูเขา</li>
                     </ul>
                   </div>
@@ -347,7 +347,7 @@ export default function UserGuideModal({ isOpen, onClose, currentMode }) {
                     </div>
                     <p className="text-[11px] text-slate-300">
                       จัดรูปแบบหน้ากระดาษสีขาว-ดำคมชัดอัตโนมัติ (Print-friendly A4) พร้อมตารางเปรียบเทียบสถานี,
-                      ผลวิเคราะห์ RF และข้อเสนอแนะเชิงยุทธวิธี เลือก <strong>Save as PDF</strong> ในหน้าต่างพิมพ์ได้ทันที
+                      <strong>กราฟเวกเตอร์หน้าตัดภูมิประเทศ/HF</strong> และข้อเสนอแนะเชิงยุทธวิธี รวมถึงปุ่มส่งออก <strong>KML</strong> สำหรับเปิดใน ATAK / Google Earth และปุ่ม <strong>แชร์ลิงก์</strong>
                     </p>
                   </div>
                 </div>

@@ -143,6 +143,12 @@ export default function LinkBudgetPanel({
                   {fmResult.diffractionLossDb.toFixed(1)} dB
                 </span>
               </div>
+              {fmResult.clutterLossDb > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-slate-400">CLUTTER / FOLIAGE:</span>
+                  <span className="font-semibold text-amber-400">+{fmResult.clutterLossDb.toFixed(1)} dB</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-slate-400">HORIZON (เสา):</span>
                 <span className="text-emerald-300">{fmResult.radioHorizonAntKm.toFixed(1)} km</span>

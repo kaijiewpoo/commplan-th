@@ -17,11 +17,15 @@ export default function SummaryCards({
   bearing,
   freqMHz,
   fmResult,
+  relayEnabled,
+  relaySummary,
   amResult,
   collapsed,
   onToggleCollapse,
 }) {
-  const activeResult = mode === 'FM' ? fmResult : amResult;
+  const isRelayMode = mode === 'FM' && relayEnabled && relaySummary;
+  const activeResult = mode === 'FM' ? (isRelayMode ? relaySummary : fmResult) : amResult;
+  const displayDistKm = isRelayMode ? relaySummary.totalDistKm : distanceKm;
   const statusCode = activeResult?.statusCode || 'clear';
   const statusText = activeResult?.status || 'กำลังคำนวณ...';
 
@@ -60,16 +64,22 @@ export default function SummaryCards({
 
   const pathLossVal =
     mode === 'FM'
-      ? fmResult
-        ? `${fmResult.totalPathLossDb.toFixed(1)} dB`
-        : '—'
+      ? isRelayMode
+        ? `${Math.max(relaySummary.leg1?.totalPathLossDb ?? 0, relaySummary.leg2?.totalPathLossDb ?? 0).toFixed(1)} dB`
+        : fmResult
+          ? `${fmResult.totalPathLossDb.toFixed(1)} dB`
+          : '—'
       : amResult
         ? `${amResult.totalPathLossDb.toFixed(1)} dB`
         : '—';
 
   const pathLossSub =
-    mode === 'FM' && fmResult
-      ? `FSPL ${fmResult.fsplDb.toFixed(1)} • Rx ${fmResult.rxPowerDbm.toFixed(1)} dBm`
+    mode === 'FM'
+      ? isRelayMode
+        ? `L1 ${relaySummary.leg1?.rxPowerDbm?.toFixed(0) ?? '-'} / L2 ${relaySummary.leg2?.rxPowerDbm?.toFixed(0) ?? '-'} dBm`
+        : fmResult
+          ? `FSPL ${fmResult.fsplDb.toFixed(1)} • Rx ${fmResult.rxPowerDbm.toFixed(1)} dBm`
+          : ''
       : amResult
         ? `${amResult.waveMode} • Rx ${amResult.rxPowerDbm.toFixed(1)} dBm`
         : '';
@@ -84,7 +94,7 @@ export default function SummaryCards({
         >
           <span className={`h-2 w-2 rounded-full ${st.dot}`} />
           <span className="font-mono tracking-wider text-slate-100">
-            {distanceKm.toFixed(1)} km • {bearing.azimuth.toFixed(1)}° • {freqMHz.toFixed(2)} MHz
+            {displayDistKm.toFixed(1)} km • {bearing.azimuth.toFixed(1)}° • {freqMHz.toFixed(2)} MHz
           </span>
           <span className={`font-semibold ${st.text}`}>[{statusText}]</span>
           <ChevronDown className="h-3.5 w-3.5 text-emerald-400" />
@@ -105,12 +115,14 @@ export default function SummaryCards({
             </div>
             <div className="mt-0.5 flex items-baseline gap-1">
               <span className="font-mono text-lg font-bold tracking-wider text-slate-100">
-                {distanceKm.toFixed(2)}
+                {displayDistKm.toFixed(2)}
               </span>
               <span className="font-mono text-[10px] tracking-wider text-emerald-400/80">km</span>
             </div>
             <div className="font-mono truncate text-[10px] tracking-wider text-slate-400">
-              {(distanceKm * 0.539957).toFixed(1)} NM • {Math.round(distanceKm * 1000).toLocaleString('en-US')} m
+              {isRelayMode
+                ? `L1 ${relaySummary.leg1DistKm.toFixed(1)} + L2 ${relaySummary.leg2DistKm.toFixed(1)} km`
+                : `${(distanceKm * 0.539957).toFixed(1)} NM • ${Math.round(distanceKm * 1000).toLocaleString('en-US')} m`}
             </div>
           </div>
 
@@ -181,8 +193,12 @@ export default function SummaryCards({
               </span>
             </div>
             <div className="font-mono truncate text-[10px] tracking-wider text-slate-300/85">
-              {mode === 'FM' && fmResult
-                ? `MGN ${fmResult.fadeMarginDb >= 0 ? '+' : ''}${fmResult.fadeMarginDb.toFixed(1)} dB • F1 ${Math.max(-99, Math.min(999, fmResult.worstFresnelPct)).toFixed(0)}%`
+              {mode === 'FM'
+                ? isRelayMode
+                  ? `RELAY: L1 ${relaySummary.leg1?.status || '-'} • L2 ${relaySummary.leg2?.status || '-'}`
+                  : fmResult
+                    ? `MGN ${fmResult.fadeMarginDb >= 0 ? '+' : ''}${fmResult.fadeMarginDb.toFixed(1)} dB • F1 ${Math.max(-99, Math.min(999, fmResult.worstFresnelPct)).toFixed(0)}%`
+                    : 'READY'
                 : amResult
                   ? `EL ${amResult.takeoffAngleDeg.toFixed(1)}° • ${amResult.waveMode}`
                   : 'READY'}

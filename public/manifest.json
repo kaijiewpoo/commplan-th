@@ -1,0 +1,19 @@
+{
+  "name": "CommPlan TH — Tactical Radio Planner",
+  "short_name": "CommPlan TH",
+  "description": "ระบบวางแผนการติดต่อสื่อสารวิทยุ AM (HF/NVIS) และ FM (VHF/UHF) พื้นที่ประเทศไทย",
+  "start_url": "/commplan-th/",
+  "scope": "/commplan-th/",
+  "display": "standalone",
+  "background_color": "#050a07",
+  "theme_color": "#0a120d",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/commplan-th/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

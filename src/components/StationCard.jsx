@@ -3,7 +3,7 @@ import { Radio, Antenna, MapPin, Copy, Check, Crosshair } from 'lucide-react';
 import { latLonToMgrs, mgrsToLatLon, isInThailand } from '../utils/geo';
 
 export default function StationCard({
-  role, // 'tx' | 'rx'
+  role, // 'tx' | 'rx' | 'relay'
   station,
   onChange,
   radios,
@@ -14,6 +14,7 @@ export default function StationCard({
   groundElevM,
 }) {
   const isTx = role === 'tx';
+  const isRelay = role === 'relay';
   const [mgrsInput, setMgrsInput] = useState(() => latLonToMgrs(station.lat, station.lon));
   const [mgrsError, setMgrsError] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -58,10 +59,16 @@ export default function StationCard({
   };
 
   const inThailand = isInThailand(station.lat, station.lon);
-  const accentBorder = isTx ? 'border-emerald-500/35' : 'border-amber-400/35';
+  const accentBorder = isTx
+    ? 'border-emerald-500/35'
+    : isRelay
+      ? 'border-cyan-400/45'
+      : 'border-amber-400/35';
   const accentBadge = isTx
     ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-400'
-    : 'border-amber-400/45 bg-amber-500/15 text-amber-400';
+    : isRelay
+      ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-300'
+      : 'border-amber-400/45 bg-amber-500/15 text-amber-400';
 
   return (
     <div className={`rounded-lg border ${accentBorder} bg-black/35 p-3`}>
@@ -72,7 +79,7 @@ export default function StationCard({
             className={`font-mono inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-bold tracking-wider ${accentBadge}`}
           >
             <MapPin className="h-3 w-3" />
-            {isTx ? 'TX แม่ข่าย' : 'RX ลูกข่าย'}
+            {isTx ? 'TX แม่ข่าย' : isRelay ? 'RLY ทวนสัญญาณ' : 'RX ลูกข่าย'}
           </span>
           {Number.isFinite(groundElevM) && (
             <span className="font-mono rounded border border-emerald-500/20 bg-emerald-950/40 px-1.5 py-0.5 text-[10px] tracking-wider text-emerald-300">
@@ -231,7 +238,7 @@ export default function StationCard({
 
       {/* Fine-tune parameters */}
       <div className="grid grid-cols-3 gap-1.5">
-        {isTx ? (
+        {isTx || isRelay ? (
           <div>
             <label className="mb-0.5 block text-[9.5px] font-medium text-emerald-400/75">
               กำลัง (W)

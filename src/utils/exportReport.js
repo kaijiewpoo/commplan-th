@@ -6,8 +6,11 @@ export function exportCommPlanCsv({
   freqMHz,
   tx,
   rx,
+  relay,
+  relayEnabled,
   txMgrs,
   rxMgrs,
+  relayMgrs,
   txRadio,
   rxRadio,
   txAntenna,
@@ -15,6 +18,8 @@ export function exportCommPlanCsv({
   distanceKm,
   bearing,
   fmResult,
+  relaySummary,
+  clutterProfile,
   amResult,
 }) {
   const now = new Date();
@@ -52,9 +57,23 @@ export function exportCommPlanCsv({
     [],
   ];
 
+  if (mode === 'FM' && relayEnabled && relay && relaySummary) {
+    rows.push(
+      ['--- สถานีทวนสัญญาณ (Relay / Repeater) ---', '', ''],
+      ['ชื่อสถานี Relay', relay.name, ''],
+      ['พิกัด Relay WGS84 / MGRS', `${relay.lat.toFixed(6)}, ${relay.lon.toFixed(6)} | ${relayMgrs}`, ''],
+      ['ความสูงเสา Relay (AGL)', `${relay.antHeightM}`, 'เมตร'],
+      ['สถานะรวมผ่าน Relay', relaySummary.status, ''],
+      ['ช่วงที่ 1 (Tx -> Relay)', `${relaySummary.leg1DistKm.toFixed(2)} กม. • ${relaySummary.leg1?.status || '-'} • Rx ${relaySummary.leg1?.rxPowerDbm?.toFixed(1) ?? '-'} dBm`, ''],
+      ['ช่วงที่ 2 (Relay -> Rx)', `${relaySummary.leg2DistKm.toFixed(2)} กม. • ${relaySummary.leg2?.status || '-'} • Rx ${relaySummary.leg2?.rxPowerDbm?.toFixed(1) ?? '-'} dBm`, ''],
+      []
+    );
+  }
+
   if (mode === 'FM' && fmResult) {
     rows.push(
       ['--- ผลการวิเคราะห์โหมด FM (VHF/UHF) ---', '', ''],
+      ['สภาพแวดล้อม (Clutter Loss)', clutterProfile ? `${clutterProfile.label}` : '0 dB', ''],
       ['สถานะการติดต่อสื่อสาร', fmResult.status, ''],
       ['รายละเอียดสถานะ', fmResult.statusReason, ''],
       ['คำแนะนำเชิงยุทธวิธี', fmResult.recommendation, ''],

@@ -176,6 +176,8 @@ export function analyzeAmLink({
   freqMHz,
   timeSlot = 'day',
   solarActivity = 'medium',
+  liveSpaceWeather = null,
+  useLiveSpaceWeather = false,
   txPowerW = 20,
   txAntenna,
   rxAntenna,
@@ -187,17 +189,22 @@ export function analyzeAmLink({
   const slotObj = TIME_SLOTS.find((t) => t.id === timeSlot) || TIME_SLOTS[0];
   const solarObj = SOLAR_LEVELS.find((s) => s.id === solarActivity) || SOLAR_LEVELS[1];
 
+  const isUsingNoaa = Boolean(useLiveSpaceWeather && liveSpaceWeather?.isLive && liveSpaceWeather.solarFactor);
+  const effectiveSolarFactor = isUsingNoaa ? liveSpaceWeather.solarFactor : solarObj.factor;
+  const kpVal = isUsingNoaa ? (liveSpaceWeather.kp ?? 2) : 2;
+  const geomagPenaltyDb = kpVal >= 6 ? 12 : kpVal >= 5 ? 6 : 0;
+
   const current = computeFrequenciesAtHour(
     slotObj.repHour,
     dKm,
     midLat,
-    solarObj.factor,
+    effectiveSolarFactor,
     txPowerW
   );
 
   // Build 24-hour propagation curve for Recharts
   const hourlyProfile = Array.from({ length: 24 }, (_, hr) =>
-    computeFrequenciesAtHour(hr, dKm, midLat, solarObj.factor, txPowerW)
+    computeFrequenciesAtHour(hr, dKm, midLat, effectiveSolarFactor, txPowerW)
   );
 
   // Ground Wave & Skip Distance for selected frequency
@@ -238,11 +245,11 @@ export function analyzeAmLink({
 
   const fsplSlantDb = 32.44 + 20 * Math.log10(Math.max(1, slantPathKm)) + 20 * Math.log10(freqMHz);
   // Ionospheric absorption (stronger at low frequencies during daytime)
-  const { dLayerFactor } = getIonosphereAtHour(slotObj.repHour, midLat, solarObj.factor);
+  const { dLayerFactor } = getIonosphereAtHour(slotObj.repHour, midLat, effectiveSolarFactor);
   const absorptionDb =
     waveMode === 'Ground Wave'
       ? 12 * Math.pow(dKm / Math.max(10, groundWaveKm), 1.4)
-      : (dLayerFactor * 380) / Math.pow(freqMHz + 1.4, 1.85) + 4.5 * current.hops;
+      : (dLayerFactor * 380) / Math.pow(freqMHz + 1.4, 1.85) + 4.5 * current.hops + geomagPenaltyDb;
   const skipPenaltyDb = isRxInSkipZone ? 45 : 0;
   const totalPathLossDb = fsplSlantDb + absorptionDb + skipPenaltyDb;
 
@@ -311,7 +318,12 @@ export function analyzeAmLink({
     midLat: Number(midLat.toFixed(3)),
     isInThailandLat: midLat >= 6 && midLat <= 20,
     timeSlot: slotObj,
-    solarActivity: solarObj,
+    solarActivity: isUsingNoaa
+      ? { id: 'noaa', label: `NOAA Live (SFI ${liveSpaceWeather.sfi}, Kp ${kpVal})`, factor: effectiveSolarFactor }
+      : solarObj,
+    isUsingNoaa,
+    kpVal,
+    geomagPenaltyDb,
     waveMode,
     waveModeThai,
     waveModeDesc,
