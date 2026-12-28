@@ -1,0 +1,196 @@
+{
+  "radios": [
+    {
+      "id": "handheld",
+      "name": "Handheld (วิทยุมือถือ)",
+      "shortName": "Handheld 5W",
+      "powerLabel": "5 W",
+      "powerW": 5,
+      "minPowerW": 1,
+      "maxPowerW": 5,
+      "rxSensitivityDbm": -116,
+      "cableLossDb": 0.5,
+      "defaultAntHeightM": 1.7,
+      "defaultAntennaId": "whip",
+      "supportedModes": ["FM"],
+      "description": "วิทยุสื่อสารแบบพกพามือถือ กำลังส่ง 5 วัตต์ เหมาะสำหรับชุดปฏิบัติการระยะใกล้ (VHF/UHF)"
+    },
+    {
+      "id": "manpack",
+      "name": "Manpack (วิทยุสะพายหลัง)",
+      "shortName": "Manpack 15–20W",
+      "powerLabel": "15–20 W",
+      "powerW": 20,
+      "minPowerW": 5,
+      "maxPowerW": 20,
+      "rxSensitivityDbm": -118,
+      "cableLossDb": 1.0,
+      "defaultAntHeightM": 3.0,
+      "defaultAntennaId": "whip",
+      "supportedModes": ["FM", "AM"],
+      "description": "วิทยุสนามสะพายหลังทางยุทธวิธี กำลังส่ง 15–20 วัตต์ รองรับทั้ง VHF/UHF และ HF/NVIS"
+    },
+    {
+      "id": "mobile",
+      "name": "Mobile (วิทยุติดรถยนต์)",
+      "shortName": "Mobile 25–50W",
+      "powerLabel": "25–50 W",
+      "powerW": 50,
+      "minPowerW": 25,
+      "maxPowerW": 50,
+      "rxSensitivityDbm": -119,
+      "cableLossDb": 1.5,
+      "defaultAntHeightM": 4.0,
+      "defaultAntennaId": "ground_plane",
+      "supportedModes": ["FM", "AM"],
+      "description": "วิทยุติดตั้งบนยานพาหนะ กำลังส่ง 25–50 วัตต์ สำหรับหน่วยเคลื่อนที่เร็วและขบวนยานยนต์"
+    },
+    {
+      "id": "base",
+      "name": "Base Station (สถานีประจำที่)",
+      "shortName": "Base 100W",
+      "powerLabel": "100 W",
+      "powerW": 100,
+      "minPowerW": 25,
+      "maxPowerW": 100,
+      "rxSensitivityDbm": -121,
+      "cableLossDb": 2.5,
+      "defaultAntHeightM": 25.0,
+      "defaultAntennaId": "collinear",
+      "supportedModes": ["FM", "AM"],
+      "description": "สถานีแม่ข่ายประจำที่หรือศูนย์อำนวยการ กำลังส่งสูง 100 วัตต์ พร้อมเสาอากาศสูง"
+    }
+  ],
+  "antennas": [
+    {
+      "id": "whip",
+      "name": "Whip (สายอากาศแส้)",
+      "shortName": "Whip (0 dBi)",
+      "gainDbi": 0,
+      "highAngleGainDbi": -4,
+      "lowAngleGainDbi": 0,
+      "modes": ["FM", "AM"],
+      "polarization": "แนวตั้ง (Vertical)",
+      "pattern": "รอบทิศทาง (Omnidirectional)",
+      "description": "สายอากาศมาตรฐานสำหรับวิทยุมือถือ/สะพายหลัง แพร่กระจายคลื่นรอบตัวในมุมต่ำ"
+    },
+    {
+      "id": "dipole",
+      "name": "Dipole (สายอากาศไดโพล)",
+      "shortName": "Dipole (2.15 dBi)",
+      "gainDbi": 2.15,
+      "highAngleGainDbi": 2.0,
+      "lowAngleGainDbi": 2.15,
+      "modes": ["FM", "AM"],
+      "polarization": "แนวนอน / แนวตั้ง",
+      "pattern": "รูปเลข 8 (Bidirectional)",
+      "description": "สายอากาศครึ่งความยาวคลื่น อัตราขยาย 2.15 dBi ใช้งานได้อเนกประสงค์ทั้ง HF และ VHF"
+    },
+    {
+      "id": "ground_plane",
+      "name": "1/4 Lambda Ground Plane",
+      "shortName": "1/4λ GP (2 dBi)",
+      "gainDbi": 2,
+      "highAngleGainDbi": -3,
+      "lowAngleGainDbi": 2,
+      "modes": ["FM"],
+      "polarization": "แนวตั้ง (Vertical)",
+      "pattern": "รอบทิศทาง (Omnidirectional)",
+      "description": "สายอากาศควอเตอร์เวฟพร้อมกราวด์เพลน อัตราขยาย 2 dBi นิยมติดตั้งบนรถหรือหลังคาอาคาร"
+    },
+    {
+      "id": "collinear",
+      "name": "Collinear (สายอากาศคอลลิเนียร์)",
+      "shortName": "Collinear (6 dBi)",
+      "gainDbi": 6,
+      "highAngleGainDbi": -6,
+      "lowAngleGainDbi": 6,
+      "modes": ["FM"],
+      "polarization": "แนวตั้ง (Vertical)",
+      "pattern": "รอบทิศทาง กดมุมยิงต่ำ",
+      "description": "สายอากาศรอบทิศทางอัตราขยายสูง 6 dBi สำหรับสถานีแม่ข่าย VHF/UHF"
+    },
+    {
+      "id": "yagi",
+      "name": "Yagi (สายอากาศยากิทิศทาง)",
+      "shortName": "Yagi (9 dBi)",
+      "gainDbi": 9,
+      "highAngleGainDbi": -8,
+      "lowAngleGainDbi": 9,
+      "modes": ["FM", "AM"],
+      "polarization": "ทิศทางเดียว (Directional)",
+      "pattern": "บีบพุ่งเฉพาะทิศทาง (ต้องหันตาม Azimuth)",
+      "description": "สายอากาศทิศทางอัตราขยายสูง 9 dBi เหมาะสำหรับเชื่อมโยงจุดต่อจุด (Point-to-Point)"
+    },
+    {
+      "id": "nvis_inv_v",
+      "name": "NVIS Inverted-V (มุมยิงสูง)",
+      "shortName": "NVIS Inv-V (4 dBi สูง)",
+      "gainDbi": 4,
+      "highAngleGainDbi": 4,
+      "lowAngleGainDbi": -2,
+      "modes": ["AM"],
+      "polarization": "แนวนอน มุมสูง 70°–90°",
+      "pattern": "พุ่งขึ้นแนวดิ่ง (Near Vertical)",
+      "description": "สายอากาศ HF แบบ Inverted-V ติดตั้งสูงประมาณ 0.15–0.25λ ให้เกน 4 dBi ที่มุมสูง ลด Skip Zone ในพื้นที่ภูเขา"
+    }
+  ],
+  "fmFrequencyPresets": [
+    { "label": "VHF ยุทธวิธี (48.500 MHz)", "freqMHz": 48.5, "band": "VHF Low" },
+    { "label": "VHF ราชการ/กู้ภัย (145.000 MHz)", "freqMHz": 145.0, "band": "VHF High" },
+    { "label": "VHF ปภ./สื่อสาร (155.250 MHz)", "freqMHz": 155.25, "band": "VHF High" },
+    { "label": "UHF ทหาร (315.000 MHz)", "freqMHz": 315.0, "band": "UHF Mil" },
+    { "label": "UHF ทั่วไป (435.000 MHz)", "freqMHz": 435.0, "band": "UHF" }
+  ],
+  "amFrequencyPresets": [
+    { "label": "HF 80m NVIS กลางคืน (3.850 MHz)", "freqMHz": 3.85, "band": "HF NVIS" },
+    { "label": "HF 60m NVIS เช้า-เย็น (5.350 MHz)", "freqMHz": 5.35, "band": "HF NVIS" },
+    { "label": "HF 40m NVIS กลางวัน (7.100 MHz)", "freqMHz": 7.1, "band": "HF NVIS" },
+    { "label": "HF 30m Skywave (10.125 MHz)", "freqMHz": 10.125, "band": "HF Skywave" },
+    { "label": "HF 20m Skywave ไกล (14.250 MHz)", "freqMHz": 14.25, "band": "HF Skywave" }
+  ],
+  "thailandScenarios": [
+    {
+      "id": "cm_lp_fm",
+      "name": "ดอยสุเทพ ↔ ลำพูน (FM ชัดเจน)",
+      "mode": "FM",
+      "freqMHz": 145.0,
+      "tx": { "name": "สถานีแม่ข่าย ดอยสุเทพ", "lat": 18.8049, "lon": 98.9216, "radioId": "base", "antennaId": "collinear", "antHeightM": 20 },
+      "rx": { "name": "สถานีลูกข่าย ลำพูน", "lat": 18.5745, "lon": 99.0087, "radioId": "mobile", "antennaId": "ground_plane", "antHeightM": 4 }
+    },
+    {
+      "id": "cm_mhs_blocked",
+      "name": "เชียงใหม่ ↔ แม่ฮ่องสอน (FM ติดภูเขา)",
+      "mode": "FM",
+      "freqMHz": 155.25,
+      "tx": { "name": "แม่ข่าย เชียงใหม่", "lat": 18.7883, "lon": 98.9853, "radioId": "base", "antennaId": "collinear", "antHeightM": 25 },
+      "rx": { "name": "ลูกข่าย แม่ฮ่องสอน", "lat": 19.302, "lon": 97.9654, "radioId": "manpack", "antennaId": "whip", "antHeightM": 3 }
+    },
+    {
+      "id": "kan_lri_nvis",
+      "name": "สังขละบุรี ↔ ลพบุรี (AM HF/NVIS)",
+      "mode": "AM",
+      "freqMHz": 7.1,
+      "timeSlot": "day",
+      "tx": { "name": "ศูนย์สื่อสาร ลพบุรี", "lat": 14.7995, "lon": 100.6534, "radioId": "base", "antennaId": "nvis_inv_v", "antHeightM": 10 },
+      "rx": { "name": "ชุดลาดตระเวน สังขละบุรี", "lat": 15.1544, "lon": 98.4547, "radioId": "manpack", "antennaId": "nvis_inv_v", "antHeightM": 6 }
+    },
+    {
+      "id": "bkk_cm_skip",
+      "name": "กรุงเทพฯ ↔ เชียงใหม่ (AM Skywave / Skip)",
+      "mode": "AM",
+      "freqMHz": 14.25,
+      "timeSlot": "day",
+      "tx": { "name": "สถานีแม่ข่าย กรุงเทพฯ", "lat": 13.7563, "lon": 100.5018, "radioId": "base", "antennaId": "dipole", "antHeightM": 15 },
+      "rx": { "name": "สถานีลูกข่าย เชียงใหม่", "lat": 18.7883, "lon": 98.9853, "radioId": "base", "antennaId": "dipole", "antHeightM": 12 }
+    },
+    {
+      "id": "hatyai_yala_fm",
+      "name": "หาดใหญ่ ↔ ยะลา (FM ภาคใต้)",
+      "mode": "FM",
+      "freqMHz": 152.5,
+      "tx": { "name": "แม่ข่าย หาดใหญ่", "lat": 7.0086, "lon": 100.4747, "radioId": "base", "antennaId": "yagi", "antHeightM": 30 },
+      "rx": { "name": "ลูกข่าย ยะลา", "lat": 6.5411, "lon": 101.2804, "radioId": "mobile", "antennaId": "collinear", "antHeightM": 12 }
+    }
+  ]
+}
