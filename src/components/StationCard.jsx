@@ -18,7 +18,6 @@ export default function StationCard({
   const [mgrsError, setMgrsError] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Sync displayed MGRS whenever station lat/lon changes externally (e.g., map drag or preset)
   useEffect(() => {
     setMgrsInput(latLonToMgrs(station.lat, station.lon));
     setMgrsError(false);
@@ -54,32 +53,30 @@ export default function StationCard({
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // Clipboard API fallback ignored silently
+      // Clipboard fallback ignored
     }
   };
 
   const inThailand = isInThailand(station.lat, station.lon);
-  const accentBorder = isTx ? 'border-emerald-500/35' : 'border-amber-500/35';
+  const accentBorder = isTx ? 'border-emerald-500/35' : 'border-amber-400/35';
   const accentBadge = isTx
-    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
-    : 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-400'
+    : 'border-amber-400/45 bg-amber-500/15 text-amber-400';
 
   return (
-    <div
-      className={`rounded-xl border ${accentBorder} bg-slate-900/80 p-4 shadow-md backdrop-blur`}
-    >
+    <div className={`rounded-lg border ${accentBorder} bg-black/35 p-3`}>
       {/* Header */}
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
           <span
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono-tech text-xs font-bold ${accentBadge}`}
+            className={`font-mono inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-bold tracking-wider ${accentBadge}`}
           >
-            <MapPin className="h-3.5 w-3.5" />
-            {isTx ? 'Tx แม่ข่าย' : 'Rx ลูกข่าย'}
+            <MapPin className="h-3 w-3" />
+            {isTx ? 'TX แม่ข่าย' : 'RX ลูกข่าย'}
           </span>
           {Number.isFinite(groundElevM) && (
-            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono-tech text-[11px] text-slate-300">
-              พื้น {Math.round(groundElevM)} ม.
+            <span className="font-mono rounded border border-emerald-500/20 bg-emerald-950/40 px-1.5 py-0.5 text-[10px] tracking-wider text-emerald-300">
+              ASL {Math.round(groundElevM)}m
             </span>
           )}
         </div>
@@ -87,38 +84,38 @@ export default function StationCard({
         <button
           type="button"
           onClick={onTogglePick}
-          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition ${
             isPickActive
               ? isTx
                 ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
                 : 'border-amber-400 bg-amber-500/25 text-amber-200'
-              : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-slate-500 hover:text-white'
+              : 'border-emerald-500/25 bg-[#0a120d]/70 text-slate-200 hover:border-emerald-400/60 hover:text-emerald-300'
           }`}
           title="คลิกบนแผนที่เพื่อกำหนดตำแหน่งสถานีนี้"
         >
-          <Crosshair className="h-3.5 w-3.5" />
-          {isPickActive ? 'กำลังเลือกบนแผนที่...' : 'ปักหมุด'}
+          <Crosshair className="h-3 w-3" />
+          {isPickActive ? 'คลิกแผนที่...' : 'ปักหมุด'}
         </button>
       </div>
 
       {/* Station Name */}
-      <div className="mb-3">
-        <label className="mb-1 block text-[11px] font-medium text-slate-400">
+      <div className="mb-2">
+        <label className="mb-0.5 block text-[10px] font-medium text-emerald-400/75">
           ชื่อเรียกขาน / ชื่อสถานี
         </label>
         <input
           type="text"
           value={station.name}
           onChange={(e) => onChange({ ...station, name: e.target.value })}
-          className="w-full rounded-lg border border-slate-700/90 bg-slate-950/75 px-3 py-1.5 text-sm text-slate-100 outline-none transition focus:border-sky-500"
+          className="w-full rounded border border-emerald-500/25 bg-[#060c08]/90 px-2.5 py-1 text-xs text-slate-100 outline-none transition focus:border-emerald-400"
         />
       </div>
 
       {/* Coordinates Lat / Lon */}
-      <div className="mb-2.5 grid grid-cols-2 gap-2">
+      <div className="mb-2 grid grid-cols-2 gap-1.5">
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-400">
-            ละติจูด (Lat WGS84)
+          <label className="mb-0.5 block text-[10px] font-medium text-emerald-400/75">
+            LAT (WGS84)
           </label>
           <input
             type="number"
@@ -130,12 +127,12 @@ export default function StationCard({
                 onChange({ ...station, lat: Math.max(-80, Math.min(84, v)) });
               }
             }}
-            className="font-mono-tech w-full rounded-lg border border-slate-700/90 bg-slate-950/75 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500"
+            className="font-mono w-full rounded border border-emerald-500/25 bg-[#060c08]/90 px-2 py-1 text-[11px] tracking-wider text-slate-100 outline-none focus:border-emerald-400"
           />
         </div>
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-slate-400">
-            ลองจิจูด (Lon WGS84)
+          <label className="mb-0.5 block text-[10px] font-medium text-emerald-400/75">
+            LON (WGS84)
           </label>
           <input
             type="number"
@@ -147,98 +144,97 @@ export default function StationCard({
                 onChange({ ...station, lon: Math.max(-180, Math.min(180, v)) });
               }
             }}
-            className="font-mono-tech w-full rounded-lg border border-slate-700/90 bg-slate-950/75 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500"
+            className="font-mono w-full rounded border border-emerald-500/25 bg-[#060c08]/90 px-2 py-1 text-[11px] tracking-wider text-slate-100 outline-none focus:border-emerald-400"
           />
         </div>
       </div>
 
       {/* Real-time MGRS */}
-      <div className="mb-3">
-        <div className="mb-1 flex items-center justify-between">
-          <label className="text-[11px] font-medium text-slate-400">
-            พิกัดกริดทหาร (MGRS Real-time)
+      <div className="mb-2">
+        <div className="mb-0.5 flex items-center justify-between">
+          <label className="text-[10px] font-medium text-emerald-400/75">
+            MGRS (Real-time Grid)
           </label>
           {!inThailand && (
-            <span className="text-[10px] font-medium text-amber-400">นอกกรอบพื้นที่ไทย</span>
+            <span className="text-[10px] font-medium text-amber-400">นอกกรอบไทย</span>
           )}
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex gap-1">
           <input
             type="text"
             value={mgrsInput}
             onChange={(e) => handleMgrsChange(e.target.value)}
-            placeholder="เช่น 47P QR 05421 21893"
-            className={`font-mono-tech flex-1 rounded-lg border px-2.5 py-1.5 text-xs uppercase tracking-wider outline-none transition ${
+            placeholder="47P PR 62366 21280"
+            className={`font-mono flex-1 rounded border px-2 py-1 text-[11px] tracking-wider uppercase outline-none transition ${
               mgrsError
-                ? 'border-rose-500 bg-rose-950/30 text-rose-200'
-                : 'border-slate-700/90 bg-slate-950/75 text-cyan-300 focus:border-cyan-400'
+                ? 'border-red-500 bg-red-950/40 text-red-300'
+                : 'border-emerald-500/30 bg-[#060c08]/90 text-emerald-400 focus:border-emerald-400'
             }`}
           />
           <button
             type="button"
             onClick={handleCopyMgrs}
-            className="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 text-slate-300 transition hover:border-slate-500 hover:text-white"
+            className="rounded border border-emerald-500/25 bg-[#0a120d]/80 px-2 text-emerald-400/80 transition hover:border-emerald-400 hover:text-emerald-300"
             title="คัดลอกพิกัด MGRS"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
           </button>
         </div>
         {mgrsError && (
-          <p className="mt-1 text-[10px] text-rose-400">
-            รูปแบบ MGRS ไม่ถูกต้อง (ตัวอย่าง: 47P QR 05421 21893)
-          </p>
+          <p className="mt-0.5 text-[10px] text-red-400">รูปแบบ MGRS ไม่ถูกต้อง</p>
         )}
       </div>
 
-      {/* Radio Preset */}
-      <div className="mb-2.5">
-        <label className="mb-1 flex items-center gap-1 text-[11px] font-medium text-slate-400">
-          <Radio className="h-3 w-3 text-slate-400" />
-          ประเภทวิทยุ (Preset)
-        </label>
-        <select
-          value={station.radioId}
-          onChange={(e) => handleRadioSelect(e.target.value)}
-          className="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500"
-        >
-          {radios.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name} — {r.powerLabel}
-            </option>
-          ))}
-        </select>
-      </div>
+      {/* Radio & Antenna Presets */}
+      <div className="mb-2 grid grid-cols-1 gap-1.5">
+        <div>
+          <label className="mb-0.5 flex items-center gap-1 text-[10px] font-medium text-emerald-400/75">
+            <Radio className="h-3 w-3" />
+            ประเภทวิทยุ
+          </label>
+          <select
+            value={station.radioId}
+            onChange={(e) => handleRadioSelect(e.target.value)}
+            className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-emerald-400"
+          >
+            {radios.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} — {r.powerLabel}
+              </option>
+            ))}
+          </select>
+        </div>
 
-      {/* Antenna Preset */}
-      <div className="mb-3">
-        <label className="mb-1 flex items-center gap-1 text-[11px] font-medium text-slate-400">
-          <Antenna className="h-3 w-3 text-slate-400" />
-          ประเภทสายอากาศ
-        </label>
-        <select
-          value={station.antennaId}
-          onChange={(e) => onChange({ ...station, antennaId: e.target.value })}
-          className="w-full rounded-lg border border-slate-700/90 bg-slate-950/90 px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500"
-        >
-          {antennas.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name} ({a.gainDbi} dBi{a.id === 'nvis_inv_v' ? ' มุมสูง' : ''})
-            </option>
-          ))}
-        </select>
-        {mode === 'AM' && station.antennaId !== 'nvis_inv_v' && station.antennaId !== 'dipole' && (
-          <p className="mt-1 text-[10px] text-amber-300/90">
-            หมายเหตุ: สำหรับ HF/NVIS แนะนำสายอากาศ NVIS Inverted-V หรือ Dipole แนวนอน
-          </p>
-        )}
+        <div>
+          <label className="mb-0.5 flex items-center gap-1 text-[10px] font-medium text-emerald-400/75">
+            <Antenna className="h-3 w-3" />
+            ประเภทสายอากาศ
+          </label>
+          <select
+            value={station.antennaId}
+            onChange={(e) => onChange({ ...station, antennaId: e.target.value })}
+            className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-emerald-400"
+          >
+            {antennas.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({a.gainDbi} dBi{a.id === 'nvis_inv_v' ? ' มุมสูง' : ''})
+              </option>
+            ))}
+          </select>
+          {mode === 'AM' && station.antennaId !== 'nvis_inv_v' && station.antennaId !== 'dipole' && (
+            <p className="mt-0.5 text-[10px] text-amber-400/90">
+              แนะนำสายอากาศ NVIS Inverted-V หรือ Dipole สำหรับ HF
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Fine-tune parameters */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-1.5">
         {isTx ? (
           <div>
-            <label className="mb-1 block text-[10px] font-medium text-slate-400">
-              กำลังส่ง (W)
+            <label className="mb-0.5 block text-[9.5px] font-medium text-emerald-400/75">
+              กำลัง (W)
             </label>
             <input
               type="number"
@@ -250,13 +246,13 @@ export default function StationCard({
                 const v = parseFloat(e.target.value);
                 if (Number.isFinite(v) && v > 0) onChange({ ...station, powerW: v });
               }}
-              className="font-mono-tech w-full rounded-lg border border-slate-700/80 bg-slate-950/75 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+              className="font-mono w-full rounded border border-emerald-500/25 bg-[#060c08]/90 px-1.5 py-1 text-[11px] tracking-wider text-slate-100 outline-none focus:border-emerald-400"
             />
           </div>
         ) : (
           <div>
-            <label className="mb-1 block text-[10px] font-medium text-slate-400">
-              ความไว (dBm)
+            <label className="mb-0.5 block text-[9.5px] font-medium text-emerald-400/75">
+              ไวรับ (dBm)
             </label>
             <input
               type="number"
@@ -268,14 +264,14 @@ export default function StationCard({
                 const v = parseFloat(e.target.value);
                 if (Number.isFinite(v)) onChange({ ...station, rxSensitivityDbm: v });
               }}
-              className="font-mono-tech w-full rounded-lg border border-slate-700/80 bg-slate-950/75 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+              className="font-mono w-full rounded border border-emerald-500/25 bg-[#060c08]/90 px-1.5 py-1 text-[11px] tracking-wider text-slate-100 outline-none focus:border-emerald-400"
             />
           </div>
         )}
 
         <div>
-          <label className="mb-1 block text-[10px] font-medium text-slate-400">
-            ความสูงเสา (ม.)
+          <label className="mb-0.5 block text-[9.5px] font-medium text-emerald-400/75">
+            สูงเสา (m)
           </label>
           <input
             type="number"
@@ -287,13 +283,13 @@ export default function StationCard({
               const v = parseFloat(e.target.value);
               if (Number.isFinite(v) && v >= 0.5) onChange({ ...station, antHeightM: v });
             }}
-            className="font-mono-tech w-full rounded-lg border border-slate-700/80 bg-slate-950/75 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+            className="font-mono w-full rounded border border-emerald-500/25 bg-[#060c08]/90 px-1.5 py-1 text-[11px] tracking-wider text-slate-100 outline-none focus:border-emerald-400"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-[10px] font-medium text-slate-400">
-            Cable Loss (dB)
+          <label className="mb-0.5 block text-[9.5px] font-medium text-emerald-400/75">
+            Cable (dB)
           </label>
           <input
             type="number"
@@ -305,7 +301,7 @@ export default function StationCard({
               const v = parseFloat(e.target.value);
               if (Number.isFinite(v) && v >= 0) onChange({ ...station, cableLossDb: v });
             }}
-            className="font-mono-tech w-full rounded-lg border border-slate-700/80 bg-slate-950/75 px-2 py-1 text-xs text-slate-100 outline-none focus:border-sky-500"
+            className="font-mono w-full rounded border border-emerald-500/25 bg-[#060c08]/90 px-1.5 py-1 text-[11px] tracking-wider text-slate-100 outline-none focus:border-emerald-400"
           />
         </div>
       </div>

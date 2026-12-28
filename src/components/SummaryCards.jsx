@@ -6,7 +6,10 @@ import {
   ShieldCheck,
   AlertTriangle,
   Mountain,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
+import TacticalHudCard from './TacticalHudCard';
 
 export default function SummaryCards({
   mode,
@@ -15,6 +18,8 @@ export default function SummaryCards({
   freqMHz,
   fmResult,
   amResult,
+  collapsed,
+  onToggleCollapse,
 }) {
   const activeResult = mode === 'FM' ? fmResult : amResult;
   const statusCode = activeResult?.statusCode || 'clear';
@@ -22,21 +27,21 @@ export default function SummaryCards({
 
   const statusStyles = {
     clear: {
-      border: 'border-emerald-500/40 bg-emerald-950/25',
-      badge: 'text-emerald-300',
-      dot: 'bg-emerald-400',
+      border: 'border-emerald-400/45 bg-emerald-950/35',
+      text: 'text-emerald-400',
+      dot: 'bg-emerald-400 shadow-[0_0_8px_#34d399]',
       Icon: ShieldCheck,
     },
     weak: {
-      border: 'border-amber-500/40 bg-amber-950/25',
-      badge: 'text-amber-300',
-      dot: 'bg-amber-400',
+      border: 'border-amber-400/45 bg-amber-950/35',
+      text: 'text-amber-400',
+      dot: 'bg-amber-400 shadow-[0_0_8px_#fbbf24]',
       Icon: AlertTriangle,
     },
     blocked: {
-      border: 'border-rose-500/50 bg-rose-950/30',
-      badge: 'text-rose-300',
-      dot: 'bg-rose-400',
+      border: 'border-red-500/55 bg-red-950/40',
+      text: 'text-red-500',
+      dot: 'bg-red-500 shadow-[0_0_8px_#ef4444]',
       Icon: Mountain,
     },
   };
@@ -47,11 +52,11 @@ export default function SummaryCards({
   const bandLabel =
     mode === 'FM'
       ? freqMHz >= 300
-        ? 'UHF (300–3000 MHz)'
-        : 'VHF (30–300 MHz)'
+        ? 'UHF 300–3000'
+        : 'VHF 30–300'
       : amResult
-        ? `HF • FOT แนะนำ ${amResult.fotMHz.toFixed(2)} MHz`
-        : 'HF (2–30 MHz)';
+        ? `FOT ${amResult.fotMHz.toFixed(2)} MHz`
+        : 'HF 2–30';
 
   const pathLossVal =
     mode === 'FM'
@@ -64,104 +69,137 @@ export default function SummaryCards({
 
   const pathLossSub =
     mode === 'FM' && fmResult
-      ? `FSPL ${fmResult.fsplDb.toFixed(1)} dB • Rx ${fmResult.rxPowerDbm.toFixed(1)} dBm`
+      ? `FSPL ${fmResult.fsplDb.toFixed(1)} • Rx ${fmResult.rxPowerDbm.toFixed(1)} dBm`
       : amResult
-        ? `โหมด ${amResult.waveMode} • Rx ~${amResult.rxPowerDbm.toFixed(1)} dBm`
+        ? `${amResult.waveMode} • Rx ${amResult.rxPowerDbm.toFixed(1)} dBm`
         : '';
 
+  if (collapsed) {
+    return (
+      <div className="flex justify-center">
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/35 bg-[#0a120d]/80 px-3 py-1 text-[11px] font-medium text-emerald-400 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-md transition hover:border-emerald-400 hover:bg-emerald-950/60"
+        >
+          <span className={`h-2 w-2 rounded-full ${st.dot}`} />
+          <span className="font-mono tracking-wider text-slate-100">
+            {distanceKm.toFixed(1)} km • {bearing.azimuth.toFixed(1)}° • {freqMHz.toFixed(2)} MHz
+          </span>
+          <span className={`font-semibold ${st.text}`}>[{statusText}]</span>
+          <ChevronDown className="h-3.5 w-3.5 text-emerald-400" />
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <section
-      aria-label="สรุปค่าสำคัญการสื่อสาร"
-      className="grid grid-cols-2 gap-3 lg:grid-cols-5"
-    >
-      {/* Distance */}
-      <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-3.5 shadow-sm backdrop-blur">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>ระยะทาง (Distance)</span>
-          <Ruler className="h-4 w-4 text-sky-400" />
-        </div>
-        <div className="mt-1.5 flex items-baseline gap-1.5">
-          <span className="font-mono-tech text-2xl font-bold tracking-tight text-slate-100">
-            {distanceKm.toFixed(2)}
-          </span>
-          <span className="text-xs font-medium text-slate-400">กม.</span>
-        </div>
-        <p className="mt-1 truncate text-[11px] text-slate-400">
-          {(distanceKm * 0.539957).toFixed(1)} ไมล์ทะเล •{' '}
-          {Math.round(distanceKm * 1000).toLocaleString('th-TH')} ม.
-        </p>
-      </div>
+    <TacticalHudCard className="p-2" bracketSize="h-2.5 w-2.5">
+      <div className="flex items-stretch gap-2">
+        <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {/* Distance */}
+          <div className="rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5">
+            <div className="flex items-center justify-between text-[10px] font-medium text-emerald-400/80">
+              <span>ระยะทาง (DIST)</span>
+              <Ruler className="h-3 w-3 text-emerald-400" />
+            </div>
+            <div className="mt-0.5 flex items-baseline gap-1">
+              <span className="font-mono text-lg font-bold tracking-wider text-slate-100">
+                {distanceKm.toFixed(2)}
+              </span>
+              <span className="font-mono text-[10px] tracking-wider text-emerald-400/80">km</span>
+            </div>
+            <div className="font-mono truncate text-[10px] tracking-wider text-slate-400">
+              {(distanceKm * 0.539957).toFixed(1)} NM • {Math.round(distanceKm * 1000).toLocaleString('en-US')} m
+            </div>
+          </div>
 
-      {/* Bearing */}
-      <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-3.5 shadow-sm backdrop-blur">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>มุมทิศทาง (Bearing)</span>
-          <Compass className="h-4 w-4 text-cyan-400" />
-        </div>
-        <div className="mt-1.5 flex items-baseline gap-1.5">
-          <span className="font-mono-tech text-2xl font-bold tracking-tight text-slate-100">
-            {bearing.azimuth.toFixed(1)}°
-          </span>
-          <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-cyan-300">
-            {bearing.cardinalEn}
-          </span>
-        </div>
-        <p className="mt-1 truncate text-[11px] text-slate-400">
-          ทิศ{bearing.cardinalThai} • ย้อนกลับ {bearing.backAzimuth.toFixed(1)}°
-        </p>
-      </div>
+          {/* Bearing */}
+          <div className="rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5">
+            <div className="flex items-center justify-between text-[10px] font-medium text-emerald-400/80">
+              <span>มุมทิศ (AZIMUTH)</span>
+              <Compass className="h-3 w-3 text-emerald-400" />
+            </div>
+            <div className="mt-0.5 flex items-baseline gap-1.5">
+              <span className="font-mono text-lg font-bold tracking-wider text-slate-100">
+                {bearing.azimuth.toFixed(1)}°
+              </span>
+              <span className="font-mono rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 text-[10px] font-bold tracking-wider text-emerald-400">
+                {bearing.cardinalEn}
+              </span>
+            </div>
+            <div className="font-mono truncate text-[10px] tracking-wider text-slate-400">
+              BACK {bearing.backAzimuth.toFixed(1)}° • {bearing.cardinalThai}
+            </div>
+          </div>
 
-      {/* Frequency */}
-      <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-3.5 shadow-sm backdrop-blur">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>ความถี่ใช้งาน (Freq)</span>
-          <Radio className="h-4 w-4 text-emerald-400" />
-        </div>
-        <div className="mt-1.5 flex items-baseline gap-1.5">
-          <span className="font-mono-tech text-2xl font-bold tracking-tight text-emerald-300">
-            {freqMHz.toFixed(freqMHz < 30 ? 3 : 2)}
-          </span>
-          <span className="text-xs font-medium text-slate-400">MHz</span>
-        </div>
-        <p className="mt-1 truncate text-[11px] text-slate-400">{bandLabel}</p>
-      </div>
+          {/* Frequency */}
+          <div className="rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5">
+            <div className="flex items-center justify-between text-[10px] font-medium text-emerald-400/80">
+              <span>ความถี่ (FREQ)</span>
+              <Radio className="h-3 w-3 text-emerald-400" />
+            </div>
+            <div className="mt-0.5 flex items-baseline gap-1">
+              <span className="font-mono text-lg font-bold tracking-wider text-emerald-400">
+                {freqMHz.toFixed(freqMHz < 30 ? 3 : 2)}
+              </span>
+              <span className="font-mono text-[10px] tracking-wider text-slate-400">MHz</span>
+            </div>
+            <div className="font-mono truncate text-[10px] tracking-wider text-slate-400">
+              {bandLabel}
+            </div>
+          </div>
 
-      {/* Path Loss */}
-      <div className="rounded-xl border border-slate-800/90 bg-slate-900/75 p-3.5 shadow-sm backdrop-blur">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>การสูญเสียเส้นทาง (Path Loss)</span>
-          <Activity className="h-4 w-4 text-violet-400" />
-        </div>
-        <div className="mt-1.5 flex items-baseline gap-1.5">
-          <span className="font-mono-tech text-2xl font-bold tracking-tight text-slate-100">
-            {pathLossVal}
-          </span>
-        </div>
-        <p className="mt-1 truncate text-[11px] text-slate-400">{pathLossSub}</p>
-      </div>
+          {/* Path Loss */}
+          <div className="rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5">
+            <div className="flex items-center justify-between text-[10px] font-medium text-emerald-400/80">
+              <span>สูญเสีย (PATH LOSS)</span>
+              <Activity className="h-3 w-3 text-emerald-400" />
+            </div>
+            <div className="mt-0.5 flex items-baseline gap-1">
+              <span className="font-mono text-lg font-bold tracking-wider text-slate-100">
+                {pathLossVal}
+              </span>
+            </div>
+            <div className="font-mono truncate text-[10px] tracking-wider text-slate-400">
+              {pathLossSub}
+            </div>
+          </div>
 
-      {/* Link Status */}
-      <div
-        className={`col-span-2 rounded-xl border p-3.5 shadow-sm backdrop-blur lg:col-span-1 ${st.border}`}
-      >
-        <div className="flex items-center justify-between text-xs text-slate-300">
-          <span>สถานะการติดต่อ (Link Status)</span>
-          <StatusIcon className={`h-4 w-4 ${st.badge}`} />
+          {/* Link Status */}
+          <div
+            className={`col-span-2 rounded border px-2.5 py-1.5 sm:col-span-2 lg:col-span-1 ${st.border}`}
+          >
+            <div className="flex items-center justify-between text-[10px] font-medium text-slate-200/80">
+              <span>สถานะลิงก์ (LINK)</span>
+              <StatusIcon className={`h-3.5 w-3.5 ${st.text}`} />
+            </div>
+            <div className="mt-0.5 flex items-center gap-1.5">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${st.dot}`} />
+              <span className={`truncate text-sm font-bold tracking-wide ${st.text}`}>
+                {statusText}
+              </span>
+            </div>
+            <div className="font-mono truncate text-[10px] tracking-wider text-slate-300/85">
+              {mode === 'FM' && fmResult
+                ? `MGN ${fmResult.fadeMarginDb >= 0 ? '+' : ''}${fmResult.fadeMarginDb.toFixed(1)} dB • F1 ${Math.max(-99, Math.min(999, fmResult.worstFresnelPct)).toFixed(0)}%`
+                : amResult
+                  ? `EL ${amResult.takeoffAngleDeg.toFixed(1)}° • ${amResult.waveMode}`
+                  : 'READY'}
+            </div>
+          </div>
         </div>
-        <div className="mt-1.5 flex items-center gap-2">
-          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${st.dot}`} />
-          <span className={`truncate text-lg font-bold tracking-tight ${st.badge}`}>
-            {statusText}
-          </span>
-        </div>
-        <p className="mt-1 truncate text-[11px] text-slate-300/80">
-          {mode === 'FM' && fmResult
-            ? `Margin ${fmResult.fadeMarginDb >= 0 ? '+' : ''}${fmResult.fadeMarginDb.toFixed(1)} dB • Fresnel ${Math.max(-99, Math.min(999, fmResult.worstFresnelPct)).toFixed(0)}%`
-            : amResult
-              ? `มุมยิง ${amResult.takeoffAngleDeg.toFixed(1)}° • ${amResult.waveMode}`
-              : 'พร้อมวิเคราะห์'}
-        </p>
+
+        {/* Collapse HUD Stats Button */}
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          className="flex shrink-0 flex-col items-center justify-center rounded border border-emerald-500/20 bg-black/30 px-1.5 text-emerald-400/80 transition hover:border-emerald-400/60 hover:bg-emerald-500/15 hover:text-emerald-300"
+          title="พับเก็บแถบสรุปผล HUD"
+        >
+          <ChevronUp className="h-4 w-4" />
+        </button>
       </div>
-    </section>
+    </TacticalHudCard>
   );
 }

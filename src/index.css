@@ -1,76 +1,97 @@
 @import "tailwindcss";
 @import "leaflet/dist/leaflet.css";
 
+@theme {
+  --font-sans: 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 @layer base {
   :root {
     color-scheme: dark;
   }
 
-  body {
-    font-family: 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background-color: #090d16;
-    color: #e2e8f0;
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #050a07;
+    color: #f1f5f9;
+    font-family: var(--font-sans);
   }
 
   .font-mono-tech {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
+    letter-spacing: 0.05em;
   }
 }
 
-/* Subtle tactical grid backdrop */
-.tactical-bg {
-  background-color: #090d16;
-  background-image:
-    radial-gradient(circle at 20% 0%, rgba(16, 185, 129, 0.08), transparent 45%),
-    radial-gradient(circle at 85% 10%, rgba(14, 165, 233, 0.07), transparent 40%),
-    linear-gradient(rgba(30, 41, 59, 0.25) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(30, 41, 59, 0.25) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
-}
-
-/* Custom sleek dark scrollbars */
+/* Custom sleek military HUD scrollbars */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: #0d1320;
+  background: rgba(5, 12, 8, 0.45);
 }
 ::-webkit-scrollbar-thumb {
-  background: #243247;
+  background: rgba(16, 185, 129, 0.3);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334763;
+  background: rgba(52, 211, 153, 0.55);
 }
 
-/* Leaflet Tactical Overrides */
+/* Subtle HUD scanline overlay (non-interactive) */
+.hud-scanlines {
+  background-image: linear-gradient(
+    rgba(16, 185, 129, 0.025) 1px,
+    transparent 1px
+  );
+  background-size: 100% 3px;
+}
+
+/* Leaflet Full-Screen Tactical Overrides */
 .leaflet-container {
-  background: #0b1220 !important;
-  font-family: 'IBM Plex Sans Thai', sans-serif !important;
+  background: #050a07 !important;
+  font-family: var(--font-sans) !important;
+  height: 100% !important;
+  width: 100% !important;
 }
 
-.leaflet-tile-pane.tactical-dark-tiles {
-  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(75%);
+/* Tactical map tone: darkened slightly so RF lines and HUD stand out */
+.leaflet-tile-pane.tactical-map-tone {
+  filter: brightness(0.78) contrast(1.1) saturate(0.85);
+}
+
+.leaflet-tile-pane.tactical-night-ops {
+  filter: invert(100%) hue-rotate(155deg) brightness(0.78) contrast(1.12) saturate(0.75);
 }
 
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip {
-  background: rgba(13, 19, 32, 0.96) !important;
+  background: rgba(10, 18, 13, 0.88) !important;
+  backdrop-filter: blur(12px);
   color: #f1f5f9 !important;
-  border: 1px solid rgba(51, 65, 85, 0.85) !important;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.55) !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.75) !important;
 }
 
 .leaflet-tooltip.tactical-tooltip {
-  background: rgba(9, 13, 22, 0.92);
-  border: 1px solid rgba(56, 189, 248, 0.5);
-  color: #e2e8f0;
-  border-radius: 6px;
-  padding: 4px 8px;
+  background: rgba(10, 18, 13, 0.85);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #ecfdf5;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 500;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
 }
 
 .leaflet-tooltip.tactical-tooltip::before {
@@ -78,10 +99,11 @@
 }
 
 .leaflet-tooltip.skipzone-tooltip {
-  background: rgba(127, 29, 29, 0.92);
-  border: 1px solid rgba(248, 113, 113, 0.7);
+  background: rgba(69, 10, 10, 0.9);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(239, 68, 68, 0.75);
   color: #fecaca;
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 3px 8px;
   font-size: 11px;
   font-weight: 600;
@@ -92,42 +114,37 @@
 }
 
 .leaflet-control-attribution {
-  background: rgba(9, 13, 22, 0.75) !important;
-  color: #94a3b8 !important;
-  font-size: 10px !important;
+  background: rgba(10, 18, 13, 0.7) !important;
+  color: #64748b !important;
+  font-size: 9.5px !important;
+  border-top-left-radius: 4px;
 }
 .leaflet-control-attribution a {
-  color: #38bdf8 !important;
-}
-
-.leaflet-control-zoom a {
-  background: rgba(15, 23, 42, 0.92) !important;
-  color: #e2e8f0 !important;
-  border-color: rgba(51, 65, 85, 0.9) !important;
-}
-.leaflet-control-zoom a:hover {
-  background: rgba(30, 41, 59, 0.95) !important;
   color: #34d399 !important;
 }
 
-/* Tactical marker pulse */
-@keyframes beaconPulse {
+/* Tx Radar Pulse Ring Animation */
+@keyframes txRadarPulse {
   0% {
-    transform: scale(0.95);
-    opacity: 0.75;
+    transform: scale(0.75);
+    opacity: 0.9;
   }
   70% {
-    transform: scale(1.7);
+    transform: scale(2.45);
     opacity: 0;
   }
   100% {
-    transform: scale(1.7);
+    transform: scale(2.45);
     opacity: 0;
   }
 }
 
-.marker-pulse-ring {
-  animation: beaconPulse 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+.tx-pulse-ring-1 {
+  animation: txRadarPulse 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.tx-pulse-ring-2 {
+  animation: txRadarPulse 2.2s cubic-bezier(0.16, 1, 0.3, 1) 1.1s infinite;
 }
 
 /* Print-friendly PDF styling */
@@ -138,7 +155,11 @@
   }
 
   html,
-  body {
+  body,
+  #root {
+    height: auto !important;
+    width: auto !important;
+    overflow: visible !important;
     background: #ffffff !important;
     color: #0f172a !important;
     -webkit-print-color-adjust: exact !important;

@@ -10,6 +10,13 @@ import {
   MapPinned,
   ArrowLeftRight,
   Sparkles,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ChevronDown,
+  ChevronUp,
+  Mountain,
+  Waves,
+  Gauge,
 } from 'lucide-react';
 import presets from './data/presets.json';
 import {
@@ -22,6 +29,7 @@ import { analyzeFmLink } from './utils/fmPropagation';
 import { analyzeAmLink, TIME_SLOTS, SOLAR_LEVELS } from './utils/amPropagation';
 import { exportCommPlanCsv } from './utils/exportReport';
 
+import TacticalHudCard from './components/TacticalHudCard';
 import SummaryCards from './components/SummaryCards';
 import TacticalMap from './components/TacticalMap';
 import StationCard from './components/StationCard';
@@ -58,7 +66,6 @@ export default function App() {
   const [tx, setTx] = useState(() => buildStationState(initialScenario.tx));
   const [rx, setRx] = useState(() => buildStationState(initialScenario.rx));
 
-  // Separate coordinates state that triggers elevation fetch (debounced on dragend / input)
   const [elevCoords, setElevCoords] = useState({
     txLat: initialScenario.tx.lat,
     txLon: initialScenario.tx.lon,
@@ -70,6 +77,14 @@ export default function App() {
   const [forceSimulated, setForceSimulated] = useState(false);
   const [elevationData, setElevationData] = useState(null);
   const [isLoadingElevation, setIsLoadingElevation] = useState(false);
+
+  // Floating HUD Panel Collapse/Expand States
+  const [isControlOpen, setIsControlOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [isHudStatsCollapsed, setIsHudStatsCollapsed] = useState(false);
+  const [isBottomOpen, setIsBottomOpen] = useState(true);
+  const [bottomTab, setBottomTab] = useState('chart'); // 'chart' | 'budget'
 
   const fetchIdRef = useRef(0);
 
@@ -103,7 +118,7 @@ export default function App() {
   const txMgrs = useMemo(() => latLonToMgrs(tx.lat, tx.lon), [tx.lat, tx.lon]);
   const rxMgrs = useMemo(() => latLonToMgrs(rx.lat, rx.lon), [rx.lat, rx.lon]);
 
-  // Fetch 50-point Elevation Profile whenever committed coords or simulated toggle changes
+  // Fetch 50-point Elevation Profile
   const loadElevation = useCallback(async (coords, simulatedFlag) => {
     const reqId = ++fetchIdRef.current;
     setIsLoadingElevation(true);
@@ -127,7 +142,6 @@ export default function App() {
     loadElevation(elevCoords, forceSimulated);
   }, [elevCoords, forceSimulated, loadElevation]);
 
-  // Keep elevation synced when user edits lat/lon inputs directly (debounced 550ms)
   useEffect(() => {
     const timer = setTimeout(() => {
       setElevCoords((prev) => {
@@ -212,7 +226,6 @@ export default function App() {
     rx.cableLossDb,
   ]);
 
-  // Mode switching adjusts default frequency cleanly into valid band
   const handleSwitchMode = (nextMode) => {
     if (nextMode === mode) return;
     setMode(nextMode);
@@ -224,8 +237,9 @@ export default function App() {
     }
   };
 
-  // Load Thai quick scenario
-  const handleSelectScenario = (scenario) => {
+  const handleSelectScenario = (scenarioId) => {
+    const scenario = presets.thailandScenarios.find((s) => s.id === scenarioId);
+    if (!scenario) return;
     setActiveScenarioId(scenario.id);
     setMode(scenario.mode);
     setFreqMHz(scenario.freqMHz);
@@ -242,7 +256,6 @@ export default function App() {
     });
   };
 
-  // Swap Tx and Rx
   const handleSwapStations = () => {
     const oldTx = { ...tx };
     const oldRx = { ...rx };
@@ -256,7 +269,6 @@ export default function App() {
     });
   };
 
-  // Real-time marker drag handler
   const handleMoveStation = useCallback((role, lat, lon) => {
     setActiveScenarioId('');
     if (role === 'tx') {
@@ -305,341 +317,499 @@ export default function App() {
   const maxFreq = mode === 'FM' ? 3000 : 30;
   const freqStep = mode === 'FM' ? 0.25 : 0.05;
 
+  const activeResult = mode === 'FM' ? fmResult : amResult;
+  const statusBadgeColor =
+    activeResult?.statusCode === 'blocked'
+      ? 'border-red-500/50 bg-red-950/50 text-red-400'
+      : activeResult?.statusCode === 'weak'
+        ? 'border-amber-400/50 bg-amber-950/50 text-amber-400'
+        : 'border-emerald-400/50 bg-emerald-950/50 text-emerald-400';
+
+  // Left inset for floating top-stats and bottom-dock when desktop drawer is open
+  const rightPanelsLeftClass = isControlOpen ? 'left-3 lg:left-[356px]' : 'left-3';
+
   return (
-    <div className="tactical-bg min-h-screen text-slate-100">
-      {/* Main Interactive Screen Dashboard */}
-      <div className="no-print mx-auto max-w-[1600px] space-y-4 px-3 py-4 sm:px-5 lg:px-6">
-        {/* Top Tactical Navigation Header */}
-        <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800/90 bg-slate-950/85 px-4 py-3 shadow-lg backdrop-blur">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-400 shadow-inner">
-              <Radio className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-white sm:text-lg">
-                  CommPlan TH
-                </h1>
-                <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-emerald-300">
-                  TACTICAL RF PLANNER
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                ระบบวางแผนการติดต่อสื่อสารวิทยุ AM (HF/NVIS) และ FM (VHF/UHF) พื้นที่ประเทศไทย
-              </p>
-            </div>
-          </div>
-
-          {/* Mode Toggle + Export Actions */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Mode Switcher */}
-            <div className="inline-flex rounded-xl border border-slate-700/80 bg-slate-900 p-1">
-              <button
-                type="button"
-                onClick={() => handleSwitchMode('FM')}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                  mode === 'FM'
-                    ? 'bg-emerald-500/20 text-emerald-300 shadow-sm ring-1 ring-emerald-500/50'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                โหมด FM (VHF / UHF)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSwitchMode('AM')}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                  mode === 'AM'
-                    ? 'bg-sky-500/20 text-sky-300 shadow-sm ring-1 ring-sky-500/50'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                โหมด AM (HF / NVIS)
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-emerald-500/60 hover:text-emerald-300"
-            >
-              <Download className="h-3.5 w-3.5" />
-              ส่งออก CSV
-            </button>
-
-            <button
-              type="button"
-              onClick={handlePrintPdf}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              พิมพ์รายงาน (PDF)
-            </button>
-          </div>
-        </header>
-
-        {/* Quick Thailand Scenarios Strip */}
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800/80 bg-slate-900/60 px-3.5 py-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400">
-            <MapPinned className="h-3.5 w-3.5 text-sky-400" />
-            สถานการณ์จำลองในไทย:
-          </span>
-          {presets.thailandScenarios.map((sc) => (
-            <button
-              key={sc.id}
-              type="button"
-              onClick={() => handleSelectScenario(sc)}
-              className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                activeScenarioId === sc.id
-                  ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
-                  : 'border-slate-700/80 bg-slate-950/60 text-slate-300 hover:border-slate-500 hover:text-white'
-              }`}
-            >
-              {sc.name}
-            </button>
-          ))}
-        </div>
-
-        {/* 5 Key Summary KPI Cards */}
-        <SummaryCards
+    <>
+      {/* Full-Screen Military HUD Viewport (100% h-screen w-screen overflow-hidden) */}
+      <div className="no-print relative h-screen w-screen overflow-hidden bg-[#050a07] text-slate-100">
+        {/* Layer 0: 100% Full-Screen Leaflet Map */}
+        <TacticalMap
+          tx={tx}
+          rx={rx}
           mode={mode}
           distanceKm={distanceKm}
           bearing={bearing}
-          freqMHz={freqMHz}
           fmResult={fmResult}
           amResult={amResult}
+          pickMode={pickMode}
+          onMoveStation={handleMoveStation}
+          onMoveStationEnd={handleMoveStationEnd}
+          onClearPickMode={() => setPickMode(null)}
         />
 
-        {/* Main Tactical Grid: Left Control Column + Right Map & Analytics */}
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-          {/* Left Column: RF Settings + Tx/Rx Stations */}
-          <aside className="space-y-4 xl:col-span-4">
-            {/* Frequency & Propagation Controls */}
-            <div className="rounded-xl border border-slate-800/90 bg-slate-900/80 p-4 shadow-md backdrop-blur">
-              <div className="mb-3 flex items-center justify-between">
+        {/* Subtle non-interactive HUD Vignette */}
+        <div
+          aria-hidden="true"
+          className="hud-scanlines pointer-events-none absolute inset-0 z-[500] shadow-[inset_0_0_90px_rgba(0,0,0,0.55)]"
+        />
+
+        {/* TOP FLOATING COMMAND HEADER */}
+        <header className="pointer-events-none fixed top-2.5 right-3 left-3 z-[1120]">
+          <TacticalHudCard className="pointer-events-auto px-3 py-1.5" bracketSize="h-2.5 w-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Brand + Control Drawer Toggle */}
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsControlOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-1 text-xs font-semibold text-emerald-400 transition hover:border-emerald-400 hover:bg-emerald-500/25"
+                  title={isControlOpen ? 'พับเก็บแผงควบคุมสถานี' : 'เปิดแผงควบคุมสถานี'}
+                >
+                  {isControlOpen ? (
+                    <PanelLeftClose className="h-3.5 w-3.5" />
+                  ) : (
+                    <PanelLeftOpen className="h-3.5 w-3.5" />
+                  )}
+                  <span className="hidden sm:inline">แผงควบคุม</span>
+                </button>
+
                 <div className="flex items-center gap-2">
-                  <SlidersHorizontal className="h-4 w-4 text-sky-400" />
-                  <h2 className="text-sm font-semibold text-slate-100">
-                    {mode === 'FM'
-                      ? 'ตั้งค่าความถี่ FM (VHF 30–300 / UHF 300–3000 MHz)'
-                      : 'ตั้งค่าความถี่ AM (HF 2–30 MHz / NVIS / Skywave)'}
-                  </h2>
+                  <div className="flex h-7 w-7 items-center justify-center rounded border border-emerald-400/50 bg-emerald-500/15 text-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.3)]">
+                    <Radio className="h-4 w-4" />
+                  </div>
+                  <div className="leading-tight">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-sm font-bold tracking-wider text-slate-100">
+                        COMMPLAN TH
+                      </span>
+                      <span className="hidden rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-widest text-emerald-400 md:inline">
+                        ATAK HUD
+                      </span>
+                    </div>
+                    <p className="hidden text-[10px] text-slate-400 xl:block">
+                      ศูนย์วางแผนสื่อสารวิทยุ AM (HF/NVIS) & FM (VHF/UHF) ประเทศไทย
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              {/* Frequency numeric & slider */}
-              <div className="mb-3">
-                <div className="mb-1 flex items-center justify-between text-xs">
-                  <label className="text-slate-400">ความถี่ปฏิบัติการ (MHz)</label>
-                  <span className="font-mono-tech font-bold text-emerald-300">
-                    {freqMHz.toFixed(mode === 'AM' ? 3 : 2)} MHz
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="range"
-                    min={minFreq}
-                    max={mode === 'FM' ? 1000 : maxFreq}
-                    step={freqStep}
-                    value={Math.min(mode === 'FM' ? 1000 : maxFreq, freqMHz)}
-                    onChange={(e) => setFreqMHz(parseFloat(e.target.value))}
-                    className="h-1.5 flex-1 cursor-pointer accent-emerald-400"
-                  />
-                  <input
-                    type="number"
-                    min={minFreq}
-                    max={maxFreq}
-                    step={freqStep}
-                    value={freqMHz}
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      if (Number.isFinite(v)) {
-                        setFreqMHz(Math.max(minFreq, Math.min(maxFreq, v)));
-                      }
-                    }}
-                    className="font-mono-tech w-24 rounded-lg border border-slate-700 bg-slate-950/80 px-2.5 py-1 text-right text-xs font-semibold text-emerald-300 outline-none focus:border-emerald-400"
-                  />
-                </div>
-              </div>
-
-              {/* Quick Frequency Presets */}
-              <div className="mb-3 flex flex-wrap gap-1.5">
-                {freqPresets.map((fp) => (
+              {/* Center: Mode Switcher + Scenario Selector */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded border border-emerald-500/30 bg-black/50 p-0.5">
                   <button
-                    key={fp.freqMHz}
                     type="button"
-                    onClick={() => setFreqMHz(fp.freqMHz)}
-                    className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                      Math.abs(freqMHz - fp.freqMHz) < 0.01
-                        ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
-                        : 'border-slate-700/80 bg-slate-950/70 text-slate-300 hover:border-slate-500'
+                    onClick={() => handleSwitchMode('FM')}
+                    className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
+                      mode === 'FM'
+                        ? 'bg-emerald-500/25 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)] ring-1 ring-emerald-400/60'
+                        : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {fp.label}
+                    FM (VHF/UHF)
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchMode('AM')}
+                    className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
+                      mode === 'AM'
+                        ? 'bg-emerald-500/25 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)] ring-1 ring-emerald-400/60'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    AM (HF/NVIS)
+                  </button>
+                </div>
+
+                {/* Quick Thailand Scenario Dropdown */}
+                <div className="hidden items-center gap-1 rounded border border-emerald-500/25 bg-black/45 px-2 py-1 md:flex">
+                  <MapPinned className="h-3.5 w-3.5 text-emerald-400" />
+                  <select
+                    aria-label="เลือกสถานการณ์จำลองในไทย"
+                    value={activeScenarioId}
+                    onChange={(e) => handleSelectScenario(e.target.value)}
+                    className="bg-transparent text-[11px] font-medium text-slate-100 outline-none"
+                  >
+                    <option value="" className="bg-[#0a120d] text-slate-400">
+                      — พิกัดกำหนดเอง —
+                    </option>
+                    {presets.thailandScenarios.map((sc) => (
+                      <option key={sc.id} value={sc.id} className="bg-[#0a120d] text-slate-100">
+                        {sc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              {/* AM Mode Time Slot & Solar Activity */}
-              {mode === 'AM' && (
-                <div className="space-y-3 border-t border-slate-800 pt-3">
-                  <div>
-                    <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                      ช่วงเวลาปฏิบัติการ (ผลต่อชั้นไอโอโนสเฟียร์ไทย 6°N–20°N)
-                    </label>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {TIME_SLOTS.map((slot) => {
-                        const Icon =
-                          slot.id === 'day' ? Sun : slot.id === 'dawn_dusk' ? Sunset : Moon;
-                        const active = timeSlot === slot.id;
-                        return (
-                          <button
-                            key={slot.id}
-                            type="button"
-                            onClick={() => setTimeSlot(slot.id)}
-                            className={`flex flex-col items-center rounded-lg border p-2 text-center transition ${
-                              active
-                                ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
-                                : 'border-slate-700/80 bg-slate-950/60 text-slate-400 hover:border-slate-600 hover:text-slate-200'
-                            }`}
-                          >
-                            <Icon className="mb-1 h-4 w-4" />
-                            <span className="text-[11px] font-semibold">{slot.label}</span>
-                            <span className="text-[9.5px] opacity-80">{slot.sublabel}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs text-slate-400">ระดับกิจกรรมดวงอาทิตย์ (SSN):</label>
-                    <select
-                      value={solarActivity}
-                      onChange={(e) => setSolarActivity(e.target.value)}
-                      className="rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-1 text-xs text-slate-200 outline-none focus:border-sky-500"
-                    >
-                      {SOLAR_LEVELS.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {amResult && (
-                    <button
-                      type="button"
-                      onClick={() => setFreqMHz(amResult.fotMHz)}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      ปรับเป็นความถี่แนะนำ FOT ({amResult.fotMHz.toFixed(2)} MHz)
-                    </button>
-                  )}
-                </div>
-              )}
+              {/* Right: Export CSV & Print PDF */}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
+                  title="ส่งออกรายงานแผนการสื่อสารเป็นไฟล์ CSV"
+                >
+                  <Download className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="hidden sm:inline">CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintPdf}
+                  className="inline-flex items-center gap-1 rounded border border-emerald-400/45 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
+                  title="พิมพ์รายงานแบบ Print-friendly PDF"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">พิมพ์ PDF</span>
+                </button>
+              </div>
             </div>
+          </TacticalHudCard>
+        </header>
 
-            {/* Station Tx Card */}
-            <StationCard
-              role="tx"
-              station={tx}
-              onChange={(next) => {
-                setActiveScenarioId('');
-                setTx(next);
-              }}
-              radios={presets.radios}
-              antennas={presets.antennas}
-              mode={mode}
-              isPickActive={pickMode === 'tx'}
-              onTogglePick={() => setPickMode((p) => (p === 'tx' ? null : 'tx'))}
-              groundElevM={fmResult?.txGroundM}
-            />
-
-            {/* Swap Tx <-> Rx Button */}
-            <div className="flex justify-center">
-              <button
-                type="button"
-                onClick={handleSwapStations}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/90 bg-slate-900 px-3.5 py-1 text-xs font-medium text-slate-300 transition hover:border-sky-500 hover:text-sky-300"
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5" />
-                สลับตำแหน่งสถานี Tx ↔ Rx
-              </button>
-            </div>
-
-            {/* Station Rx Card */}
-            <StationCard
-              role="rx"
-              station={rx}
-              onChange={(next) => {
-                setActiveScenarioId('');
-                setRx(next);
-              }}
-              radios={presets.radios}
-              antennas={presets.antennas}
-              mode={mode}
-              isPickActive={pickMode === 'rx'}
-              onTogglePick={() => setPickMode((p) => (p === 'rx' ? null : 'rx'))}
-              groundElevM={fmResult?.rxGroundM}
-            />
-          </aside>
-
-          {/* Right Column: Interactive Map + Charts + Detailed Link Budget */}
-          <main className="space-y-4 xl:col-span-8">
-            <TacticalMap
-              tx={tx}
-              rx={rx}
+        {/* FLOATING HUD STATS STRIP (Top-Center / Top-Right below Header) */}
+        <div
+          className={`pointer-events-none fixed top-[60px] right-3 z-[1080] transition-all duration-200 ${rightPanelsLeftClass}`}
+        >
+          <div className="pointer-events-auto">
+            <SummaryCards
               mode={mode}
               distanceKm={distanceKm}
               bearing={bearing}
+              freqMHz={freqMHz}
               fmResult={fmResult}
               amResult={amResult}
-              pickMode={pickMode}
-              onMoveStation={handleMoveStation}
-              onMoveStationEnd={handleMoveStationEnd}
-              onClearPickMode={() => setPickMode(null)}
+              collapsed={isHudStatsCollapsed}
+              onToggleCollapse={() => setIsHudStatsCollapsed((v) => !v)}
             />
-
-            {mode === 'FM' ? (
-              <ElevationProfileChart
-                fmResult={fmResult}
-                elevationMeta={elevationData}
-                isLoadingElevation={isLoadingElevation}
-                forceSimulated={forceSimulated}
-                onToggleSimulated={() => setForceSimulated((v) => !v)}
-                onRefreshElevation={() => loadElevation(elevCoords, forceSimulated)}
-              />
-            ) : (
-              <AmPropagationChart
-                amResult={amResult}
-                freqMHz={freqMHz}
-                distanceKm={distanceKm}
-              />
-            )}
-
-            <LinkBudgetPanel
-              mode={mode}
-              fmResult={fmResult}
-              amResult={amResult}
-              tx={tx}
-              rx={rx}
-              txAntenna={txAntenna}
-              rxAntenna={rxAntenna}
-              distanceKm={distanceKm}
-              onApplyRecommendedFreq={(f) => setFreqMHz(f)}
-            />
-          </main>
+          </div>
         </div>
 
-        {/* Footer */}
-        <footer className="border-t border-slate-800/80 pt-3 pb-4 text-center text-[11px] text-slate-500">
-          CommPlan TH • ระบบวางแผนการติดต่อสื่อสารวิทยุ AM (HF/NVIS) และ FM (VHF/UHF) พื้นที่ประเทศไทย • พิกัด WGS84 & MGRS • ข้อมูลภูมิประเทศ Open-Elevation / SRTM30m
-        </footer>
+        {/* LEFT FLOATING CONTROL PANEL (Collapsible Glass Drawer) */}
+        {isControlOpen && (
+          <aside className="fixed top-[60px] bottom-3 left-3 z-[1110] flex w-[332px] max-w-[calc(100vw-24px)] flex-col">
+            <TacticalHudCard className="flex h-full flex-col overflow-hidden" bracketSize="h-3 w-3">
+              {/* Drawer Header */}
+              <div className="flex shrink-0 items-center justify-between border-b border-emerald-500/25 bg-black/35 px-3 py-2">
+                <div className="flex items-center gap-1.5">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="font-mono text-xs font-bold tracking-wider text-emerald-400">
+                    CONTROL PANEL
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsControlOpen(false)}
+                  className="inline-flex items-center gap-1 rounded border border-emerald-500/25 bg-black/40 px-1.5 py-0.5 text-[10px] text-slate-300 transition hover:border-emerald-400 hover:text-emerald-300"
+                  title="พับเก็บแผงควบคุม"
+                >
+                  พับเก็บ
+                  <PanelLeftClose className="h-3 w-3" />
+                </button>
+              </div>
+
+              {/* Scrollable Controls Body */}
+              <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+                {/* Mobile Scenario Selector */}
+                <div className="md:hidden">
+                  <label className="mb-1 block text-[10px] font-medium text-emerald-400/80">
+                    สถานการณ์จำลองในไทย
+                  </label>
+                  <select
+                    value={activeScenarioId}
+                    onChange={(e) => handleSelectScenario(e.target.value)}
+                    className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1 text-xs text-slate-100 outline-none focus:border-emerald-400"
+                  >
+                    <option value="">— พิกัดกำหนดเอง —</option>
+                    {presets.thailandScenarios.map((sc) => (
+                      <option key={sc.id} value={sc.id}>
+                        {sc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Frequency & Propagation Box */}
+                <div className="rounded-lg border border-emerald-500/25 bg-black/35 p-2.5">
+                  <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-emerald-400">
+                      {mode === 'FM' ? 'ความถี่ FM (VHF/UHF)' : 'ความถี่ AM (HF 2–30 MHz)'}
+                    </span>
+                    <span className="font-mono font-bold tracking-wider text-emerald-400">
+                      {freqMHz.toFixed(mode === 'AM' ? 3 : 2)} MHz
+                    </span>
+                  </div>
+
+                  <div className="mb-2 flex items-center gap-2">
+                    <input
+                      type="range"
+                      min={minFreq}
+                      max={mode === 'FM' ? 1000 : maxFreq}
+                      step={freqStep}
+                      value={Math.min(mode === 'FM' ? 1000 : maxFreq, freqMHz)}
+                      onChange={(e) => setFreqMHz(parseFloat(e.target.value))}
+                      className="h-1.5 flex-1 cursor-pointer accent-emerald-400"
+                    />
+                    <input
+                      type="number"
+                      min={minFreq}
+                      max={maxFreq}
+                      step={freqStep}
+                      value={freqMHz}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        if (Number.isFinite(v)) {
+                          setFreqMHz(Math.max(minFreq, Math.min(maxFreq, v)));
+                        }
+                      }}
+                      className="font-mono w-20 rounded border border-emerald-500/30 bg-[#060c08] px-1.5 py-0.5 text-right text-[11px] font-bold tracking-wider text-emerald-400 outline-none focus:border-emerald-400"
+                    />
+                  </div>
+
+                  {/* Quick Frequency Presets */}
+                  <div className="flex flex-wrap gap-1">
+                    {freqPresets.map((fp) => (
+                      <button
+                        key={fp.freqMHz}
+                        type="button"
+                        onClick={() => setFreqMHz(fp.freqMHz)}
+                        className={`font-mono rounded border px-1.5 py-0.5 text-[10px] tracking-wider transition ${
+                          Math.abs(freqMHz - fp.freqMHz) < 0.01
+                            ? 'border-emerald-400 bg-emerald-500/25 text-emerald-300'
+                            : 'border-emerald-500/20 bg-black/40 text-slate-300 hover:border-emerald-400/50'
+                        }`}
+                        title={fp.label}
+                      >
+                        {fp.freqMHz} MHz
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* AM Mode Time Slot & Solar Activity */}
+                  {mode === 'AM' && (
+                    <div className="mt-2.5 space-y-2 border-t border-emerald-500/20 pt-2">
+                      <div className="grid grid-cols-3 gap-1">
+                        {TIME_SLOTS.map((slot) => {
+                          const Icon =
+                            slot.id === 'day' ? Sun : slot.id === 'dawn_dusk' ? Sunset : Moon;
+                          const active = timeSlot === slot.id;
+                          return (
+                            <button
+                              key={slot.id}
+                              type="button"
+                              onClick={() => setTimeSlot(slot.id)}
+                              className={`flex flex-col items-center rounded border p-1.5 text-center transition ${
+                                active
+                                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                                  : 'border-emerald-500/20 bg-black/40 text-slate-400 hover:border-emerald-500/45 hover:text-slate-200'
+                              }`}
+                            >
+                              <Icon className="mb-0.5 h-3.5 w-3.5" />
+                              <span className="text-[10px] font-semibold">{slot.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-slate-400">กิจกรรมดวงอาทิตย์:</span>
+                        <select
+                          value={solarActivity}
+                          onChange={(e) => setSolarActivity(e.target.value)}
+                          className="rounded border border-emerald-500/25 bg-[#060c08] px-2 py-0.5 text-[10.5px] text-slate-200 outline-none focus:border-emerald-400"
+                        >
+                          {SOLAR_LEVELS.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {amResult && (
+                        <button
+                          type="button"
+                          onClick={() => setFreqMHz(amResult.fotMHz)}
+                          className="flex w-full items-center justify-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/15 py-1 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          ใช้ FOT แนะนำ ({amResult.fotMHz.toFixed(2)} MHz)
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Station Tx */}
+                <StationCard
+                  role="tx"
+                  station={tx}
+                  onChange={(next) => {
+                    setActiveScenarioId('');
+                    setTx(next);
+                  }}
+                  radios={presets.radios}
+                  antennas={presets.antennas}
+                  mode={mode}
+                  isPickActive={pickMode === 'tx'}
+                  onTogglePick={() => setPickMode((p) => (p === 'tx' ? null : 'tx'))}
+                  groundElevM={fmResult?.txGroundM}
+                />
+
+                {/* Swap Stations */}
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={handleSwapStations}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-black/50 px-3 py-0.5 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/15"
+                  >
+                    <ArrowLeftRight className="h-3 w-3" />
+                    สลับ Tx ↔ Rx
+                  </button>
+                </div>
+
+                {/* Station Rx */}
+                <StationCard
+                  role="rx"
+                  station={rx}
+                  onChange={(next) => {
+                    setActiveScenarioId('');
+                    setRx(next);
+                  }}
+                  radios={presets.radios}
+                  antennas={presets.antennas}
+                  mode={mode}
+                  isPickActive={pickMode === 'rx'}
+                  onTogglePick={() => setPickMode((p) => (p === 'rx' ? null : 'rx'))}
+                  groundElevM={fmResult?.rxGroundM}
+                />
+              </div>
+            </TacticalHudCard>
+          </aside>
+        )}
+
+        {/* BOTTOM FLOATING ELEVATION PROFILE / AM CHART & LINK BUDGET DOCK */}
+        <section
+          aria-label="กราฟวิเคราะห์การแพร่กระจายคลื่นและ Link Budget"
+          className={`pointer-events-none fixed right-3 bottom-3 z-[1090] transition-all duration-200 ${rightPanelsLeftClass}`}
+        >
+          <TacticalHudCard
+            className="pointer-events-auto overflow-hidden"
+            bracketSize="h-3 w-3"
+          >
+            {/* Dock Header with Tabs & Collapse/Expand */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/20 bg-black/35 px-3 py-1.5">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBottomTab('chart');
+                    setIsBottomOpen(true);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    bottomTab === 'chart' && isBottomOpen
+                      ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
+                      : 'border-transparent text-slate-400 hover:border-emerald-500/25 hover:text-slate-200'
+                  }`}
+                >
+                  {mode === 'FM' ? (
+                    <>
+                      <Mountain className="h-3.5 w-3.5 text-emerald-400" />
+                      กราฟหน้าตัดภูมิประเทศ (Elevation Profile)
+                    </>
+                  ) : (
+                    <>
+                      <Waves className="h-3.5 w-3.5 text-emerald-400" />
+                      พยากรณ์ความถี่ HF 24 ชม. & มุมยิง
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBottomTab('budget');
+                    setIsBottomOpen(true);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    bottomTab === 'budget' && isBottomOpen
+                      ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
+                      : 'border-transparent text-slate-400 hover:border-emerald-500/25 hover:text-slate-200'
+                  }`}
+                >
+                  <Gauge className="h-3.5 w-3.5 text-emerald-400" />
+                  {mode === 'FM' ? 'Link Budget & Radio Horizon' : 'สรุปคลื่น HF & Skip Zone'}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {activeResult && (
+                  <span
+                    className={`hidden rounded border px-2 py-0.5 text-[10.5px] font-bold sm:inline-block ${statusBadgeColor}`}
+                  >
+                    {activeResult.status}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsBottomOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-0.5 text-[11px] font-medium text-emerald-400 transition hover:border-emerald-400 hover:bg-emerald-500/15"
+                  title={isBottomOpen ? 'พับเก็บแผงกราฟ' : 'ขยายแผงกราฟ'}
+                >
+                  {isBottomOpen ? (
+                    <>
+                      พับเก็บ
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      ขยายกราฟ
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Collapsible Dock Content */}
+            {isBottomOpen && (
+              <div className="max-h-[34vh] overflow-y-auto px-3 py-2.5 sm:max-h-[38vh]">
+                {bottomTab === 'chart' ? (
+                  mode === 'FM' ? (
+                    <ElevationProfileChart
+                      fmResult={fmResult}
+                      elevationMeta={elevationData}
+                      isLoadingElevation={isLoadingElevation}
+                      forceSimulated={forceSimulated}
+                      onToggleSimulated={() => setForceSimulated((v) => !v)}
+                      onRefreshElevation={() => loadElevation(elevCoords, forceSimulated)}
+                    />
+                  ) : (
+                    <AmPropagationChart
+                      amResult={amResult}
+                      freqMHz={freqMHz}
+                      distanceKm={distanceKm}
+                    />
+                  )
+                ) : (
+                  <LinkBudgetPanel
+                    mode={mode}
+                    fmResult={fmResult}
+                    amResult={amResult}
+                    tx={tx}
+                    rx={rx}
+                    txAntenna={txAntenna}
+                    rxAntenna={rxAntenna}
+                    distanceKm={distanceKm}
+                    onApplyRecommendedFreq={(f) => setFreqMHz(f)}
+                  />
+                )}
+              </div>
+            )}
+          </TacticalHudCard>
+        </section>
       </div>
 
-      {/* Print-Friendly A4 PDF Layout */}
+      {/* Print-Friendly A4 PDF Report */}
       <PrintReport
         mode={mode}
         freqMHz={freqMHz}
@@ -657,6 +827,6 @@ export default function App() {
         amResult={amResult}
         elevationMeta={elevationData}
       />
-    </div>
+    </>
   );
 }
