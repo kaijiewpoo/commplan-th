@@ -3,9 +3,9 @@ import { Search, MapPin, X, Loader2 } from 'lucide-react';
 
 export default function PlaceSearchBox({
   landmarks = [],
-  relayEnabled,
   mode,
-  onSelectLocation,
+  hasTx,
+  onAddStationAtLocation,
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -13,7 +13,6 @@ export default function PlaceSearchBox({
   const [isOpen, setIsOpen] = useState(false);
   const boxRef = useRef(null);
 
-  // Close dropdown on outside click
   useEffect(() => {
     const onDocClick = (e) => {
       if (boxRef.current && !boxRef.current.contains(e.target)) {
@@ -24,7 +23,6 @@ export default function PlaceSearchBox({
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
-  // Instant offline Thai landmarks match + debounced Nominatim Thailand search
   useEffect(() => {
     const trimmed = query.trim();
     if (!trimmed) {
@@ -63,7 +61,6 @@ export default function PlaceSearchBox({
           source: 'osm',
         }));
 
-        // Deduplicate by approximate coordinate
         const merged = [...localMatches];
         for (const rm of remoteMatches) {
           const dup = merged.some(
@@ -73,7 +70,7 @@ export default function PlaceSearchBox({
         }
         setResults(merged.slice(0, 7));
       } catch {
-        // Keep local Thai landmark matches when offline
+        // Offline fallback keeps local matches
       } finally {
         if (!cancelled) setIsSearching(false);
       }
@@ -86,14 +83,14 @@ export default function PlaceSearchBox({
   }, [query, landmarks]);
 
   const handleAssign = (role, item) => {
-    onSelectLocation(role, item);
+    onAddStationAtLocation(role, item);
     setIsOpen(false);
     setQuery('');
   };
 
   return (
     <div ref={boxRef} className="relative">
-      <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-[#0a120d]/80 px-2.5 py-1.5 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-md">
+      <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-[#0a120d]/85 px-2.5 py-1.5 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-md">
         {isSearching ? (
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-400" />
         ) : (
@@ -107,7 +104,7 @@ export default function PlaceSearchBox({
             setQuery(e.target.value);
             setIsOpen(true);
           }}
-          placeholder="ค้นหาสถานที่ในไทย (เช่น ดอยอินทนนท์, แม่สอด)..."
+          placeholder="ค้นหาสถานที่ในไทยเพื่อเพิ่มสถานี..."
           className="w-44 bg-transparent text-[11px] text-slate-100 placeholder-slate-400 outline-none sm:w-56"
         />
         {query && (
@@ -124,7 +121,7 @@ export default function PlaceSearchBox({
       {isOpen && results.length > 0 && (
         <div className="absolute right-0 mt-1.5 max-h-64 w-72 overflow-y-auto rounded-lg border border-emerald-500/35 bg-[#08100b]/95 p-1.5 shadow-[0_0_25px_rgba(0,0,0,0.85)] backdrop-blur-md">
           <div className="mb-1 px-1.5 text-[9.5px] font-semibold tracking-wider text-emerald-400/75 uppercase">
-            {query.trim() ? 'ผลการค้นหาในประเทศไทย' : 'พิกัดสำคัญในไทย (ออฟไลน์พร้อมใช้)'}
+            {query.trim() ? 'ผลการค้นหาในประเทศไทย' : 'สถานที่สำคัญในไทย (คลิกเพิ่มสถานี)'}
           </div>
           <div className="space-y-1">
             {results.map((item, idx) => (
@@ -143,28 +140,28 @@ export default function PlaceSearchBox({
                     </div>
                   </div>
                 </div>
-                <div className="mt-1.5 flex items-center gap-1 pl-4">
+                <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-4">
                   <button
                     type="button"
                     onClick={() => handleAssign('tx', item)}
                     className="rounded border border-emerald-400/45 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/30"
                   >
-                    ตั้งเป็น Tx
+                    {hasTx ? 'ย้าย/ตั้ง Tx' : '+ แม่ข่าย Tx'}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleAssign('rx', item)}
                     className="rounded border border-amber-400/45 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/30"
                   >
-                    ตั้งเป็น Rx
+                    + ลูกข่าย Rx
                   </button>
-                  {mode === 'FM' && relayEnabled && (
+                  {mode === 'FM' && (
                     <button
                       type="button"
                       onClick={() => handleAssign('relay', item)}
                       className="rounded border border-cyan-400/45 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/30"
                     >
-                      ตั้ง RLY
+                      + รีเลย์ RLY
                     </button>
                   )}
                 </div>

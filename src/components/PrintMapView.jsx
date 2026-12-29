@@ -42,32 +42,27 @@ function geodesicCircleLatLon(latDeg, lonDeg, radiusKm, steps = 64) {
 }
 
 /**
- * Compute Web Mercator viewport, tile list, and projection helpers for printing.
- * Exported so App.jsx can preload all tile URLs right before window.print().
+ * Compute Web Mercator viewport & OSM/Topo tiles for ANY number of stations in stations[]
  */
 export function computePrintMapLayout({
-  tx,
-  rx,
-  relay,
-  relayEnabled,
-  mode,
-  amResult,
+  stations = [],
+  mode = 'FM',
+  activeAmResult = null,
   tileStyle = 'osm',
 }) {
-  const points = [
-    { lat: tx.lat, lon: tx.lon },
-    { lat: rx.lat, lon: rx.lon },
-  ];
-  if (mode === 'FM' && relayEnabled && relay) {
-    points.push({ lat: relay.lat, lon: relay.lon });
-  }
+  const pts =
+    stations.length > 0
+      ? stations.map((s) => ({ lat: s.lat, lon: s.lon }))
+      : [
+          { lat: 6.0, lon: 97.5 },
+          { lat: 20.0, lon: 105.5 },
+        ];
 
-  let minLat = Math.min(...points.map((p) => p.lat));
-  let maxLat = Math.max(...points.map((p) => p.lat));
-  let minLon = Math.min(...points.map((p) => p.lon));
-  let maxLon = Math.max(...points.map((p) => p.lon));
+  let minLat = Math.min(...pts.map((p) => p.lat));
+  let maxLat = Math.max(...pts.map((p) => p.lat));
+  let minLon = Math.min(...pts.map((p) => p.lon));
+  let maxLon = Math.max(...pts.map((p) => p.lon));
 
-  // If stations are very close, ensure minimum geographic span (~2.5 km)
   if (maxLat - minLat < 0.025) {
     const mid = (minLat + maxLat) / 2;
     minLat = mid - 0.015;
@@ -79,7 +74,6 @@ export function computePrintMapLayout({
     maxLon = mid + 0.02;
   }
 
-  // Pick highest zoom (5..15) where all points fit with generous padding
   const padX = 85;
   const padY = 58;
   const availW = PRINT_MAP_W - padX * 2;
@@ -95,14 +89,12 @@ export function computePrintMapLayout({
     }
   }
 
-  // In AM mode with Skip Zone, zoom out slightly if needed to show part of skip ring nicely
-  if (mode === 'AM' && amResult?.hasSkipZone && zoom > 7) {
+  if (mode === 'AM' && activeAmResult?.hasSkipZone && zoom > 7) {
     zoom = Math.max(5, zoom - 1);
   }
 
   const centerWorldX = (lonToWorldX(minLon, zoom) + lonToWorldX(maxLon, zoom)) / 2;
   const centerWorldY = (latToWorldY(minLat, zoom) + latToWorldY(maxLat, zoom)) / 2;
-
   const originX = centerWorldX - PRINT_MAP_W / 2;
   const originY = centerWorldY - PRINT_MAP_H / 2;
 
@@ -134,7 +126,6 @@ export function computePrintMapLayout({
     y: latToWorldY(lat, zoom) - originY,
   });
 
-  // Compute clean scale bar (meters per pixel at center latitude)
   const midLat = (minLat + maxLat) / 2;
   const metersPerPx =
     (156543.03392 * Math.cos((midLat * Math.PI) / 180)) / Math.pow(2, zoom);
@@ -160,10 +151,6 @@ export function computePrintMapLayout({
   };
 }
 
-/**
- * Preload tile images into browser cache before triggering window.print()
- * Resolves within timeoutMs even if offline so printing never stalls.
- */
 export function preloadPrintMapTiles(layout, timeoutMs = 2600) {
   if (!layout?.tiles?.length) return Promise.resolve();
   return new Promise((resolve) => {
@@ -202,124 +189,122 @@ function statusStroke(code) {
 }
 
 export default function PrintMapView({
-  tx,
-  rx,
-  relay,
-  relayEnabled,
+  stations,
+  txStation,
+  relayStation,
+  netLinks,
+  activeLink,
   mode,
-  fmResult,
-  relaySummary,
-  amResult,
   tileStyle = 'osm',
 }) {
   const layout = useMemo(
     () =>
       computePrintMapLayout({
-        tx,
-        rx,
-        relay,
-        relayEnabled,
+        stations,
         mode,
-        amResult,
+        activeAmResult: activeLink?.amResult,
         tileStyle,
       }),
-    [tx, rx, relay, relayEnabled, mode, amResult, tileStyle]
+    [stations, mode, activeLink, tileStyle]
   );
 
-  const isRelayMode = mode === 'FM' && relayEnabled && relay && relaySummary;
-  const txPt = layout.project(tx.lat, tx.lon);
-  const rxPt = layout.project(rx.lat, rx.lon);
-  const rlyPt = isRelayMode ? layout.project(relay.lat, relay.lon) : null;
+  // Build RF segments for all links in the net
+  const segments = [];
+  for (const lnk of netLinks) {
+    const isActive = activeLink && lnk.rx.id === activeLink.rx.id;
+    const txPt = layout.project(lnk.tx.lat, lnk.tx.lon);
+    const rxPt = layout.project(lnk.rx.lat, lnk.rx.lon);
 
-  // Build RF link leg definitions
-  const legs = [];
-  if (isRelayMode) {
-    const d1 = haversineDistanceKm(tx.lat, tx.lon, relay.lat, relay.lon);
-    const b1 = calculateBearing(tx.lat, tx.lon, relay.lat, relay.lon);
-    const d2 = haversineDistanceKm(relay.lat, relay.lon, rx.lat, rx.lon);
-    const b2 = calculateBearing(relay.lat, relay.lon, rx.lat, rx.lon);
-    legs.push({
-      id: 'leg1',
-      a: txPt,
-      b: rlyPt,
-      color: statusStroke(relaySummary.leg1?.statusCode),
-      label: `L1: ${d1.toFixed(1)} กม. • ${b1.azimuth.toFixed(1)}°`,
-      worst:
-        relaySummary.leg1?.worstPoint &&
-        (relaySummary.leg1.isLosBlocked || !relaySummary.leg1.isFresnel60Clear)
-          ? layout.project(relaySummary.leg1.worstPoint.lat, relaySummary.leg1.worstPoint.lon)
-          : null,
-    });
-    legs.push({
-      id: 'leg2',
-      a: rlyPt,
-      b: rxPt,
-      color: statusStroke(relaySummary.leg2?.statusCode),
-      label: `L2: ${d2.toFixed(1)} กม. • ${b2.azimuth.toFixed(1)}°`,
-      worst:
-        relaySummary.leg2?.worstPoint &&
-        (relaySummary.leg2.isLosBlocked || !relaySummary.leg2.isFresnel60Clear)
-          ? layout.project(relaySummary.leg2.worstPoint.lat, relaySummary.leg2.worstPoint.lon)
-          : null,
-    });
-  } else {
-    const d = haversineDistanceKm(tx.lat, tx.lon, rx.lat, rx.lon);
-    const b = calculateBearing(tx.lat, tx.lon, rx.lat, rx.lon);
-    const activeCode = mode === 'FM' ? fmResult?.statusCode : amResult?.statusCode;
-    legs.push({
-      id: 'direct',
-      a: txPt,
-      b: rxPt,
-      color: statusStroke(activeCode),
-      label: `${d.toFixed(1)} กม. • Az ${b.azimuth.toFixed(1)}° (${b.cardinalEn})`,
-      dashed: mode === 'AM' || activeCode === 'blocked',
-      worst:
-        mode === 'FM' &&
-        fmResult?.worstPoint &&
-        (fmResult.isLosBlocked || !fmResult.isFresnel60Clear)
-          ? layout.project(fmResult.worstPoint.lat, fmResult.worstPoint.lon)
-          : null,
-    });
+    if (mode === 'FM' && relayStation && lnk.relaySummary) {
+      const rlyPt = layout.project(relayStation.lat, relayStation.lon);
+      const d1 = haversineDistanceKm(lnk.tx.lat, lnk.tx.lon, relayStation.lat, relayStation.lon);
+      const b1 = calculateBearing(lnk.tx.lat, lnk.tx.lon, relayStation.lat, relayStation.lon);
+      const d2 = haversineDistanceKm(relayStation.lat, relayStation.lon, lnk.rx.lat, lnk.rx.lon);
+      const b2 = calculateBearing(relayStation.lat, relayStation.lon, lnk.rx.lat, lnk.rx.lon);
+
+      segments.push({
+        key: `${lnk.rx.id}_l1`,
+        a: txPt,
+        b: rlyPt,
+        color: statusStroke(lnk.relaySummary.leg1?.statusCode),
+        label: isActive ? `L1: ${d1.toFixed(1)} กม. • ${b1.azimuth.toFixed(1)}°` : null,
+        isActive,
+        worst:
+          isActive &&
+          lnk.relaySummary.leg1?.worstPoint &&
+          (lnk.relaySummary.leg1.isLosBlocked || !lnk.relaySummary.leg1.isFresnel60Clear)
+            ? layout.project(lnk.relaySummary.leg1.worstPoint.lat, lnk.relaySummary.leg1.worstPoint.lon)
+            : null,
+      });
+      segments.push({
+        key: `${lnk.rx.id}_l2`,
+        a: rlyPt,
+        b: rxPt,
+        color: statusStroke(lnk.relaySummary.leg2?.statusCode),
+        label: `L2: ${d2.toFixed(1)} กม. • ${b2.azimuth.toFixed(1)}°`,
+        isActive,
+        worst:
+          isActive &&
+          lnk.relaySummary.leg2?.worstPoint &&
+          (lnk.relaySummary.leg2.isLosBlocked || !lnk.relaySummary.leg2.isFresnel60Clear)
+            ? layout.project(lnk.relaySummary.leg2.worstPoint.lat, lnk.relaySummary.leg2.worstPoint.lon)
+            : null,
+      });
+    } else {
+      const res = mode === 'FM' ? lnk.fmResult : lnk.amResult;
+      segments.push({
+        key: `${lnk.rx.id}_direct`,
+        a: txPt,
+        b: rxPt,
+        color: statusStroke(res?.statusCode),
+        label: `${lnk.distanceKm.toFixed(1)} กม. • ${lnk.bearing.azimuth.toFixed(0)}°`,
+        dashed: mode === 'AM' || res?.statusCode === 'blocked',
+        isActive,
+        worst:
+          mode === 'FM' &&
+          lnk.fmResult?.worstPoint &&
+          (lnk.fmResult.isLosBlocked || !lnk.fmResult.isFresnel60Clear)
+            ? layout.project(lnk.fmResult.worstPoint.lat, lnk.fmResult.worstPoint.lon)
+            : null,
+      });
+    }
   }
 
-  // AM Ground Wave & Skip Zone projected polygons
+  // AM Ground Wave & Skip Zone rings
   const amGwPoints = useMemo(() => {
-    if (mode !== 'AM' || !amResult) return '';
-    return geodesicCircleLatLon(tx.lat, tx.lon, amResult.groundWaveKm, 60)
+    if (mode !== 'AM' || !txStation || !activeLink?.amResult) return '';
+    return geodesicCircleLatLon(txStation.lat, txStation.lon, activeLink.amResult.groundWaveKm, 60)
       .map((p) => {
         const pr = layout.project(p.lat, p.lon);
         return `${pr.x.toFixed(1)},${pr.y.toFixed(1)}`;
       })
       .join(' ');
-  }, [mode, amResult, tx.lat, tx.lon, layout]);
+  }, [mode, txStation, activeLink, layout]);
 
   const amSkipPoints = useMemo(() => {
-    if (mode !== 'AM' || !amResult?.hasSkipZone) return '';
-    const rKm = amResult.isPenetratingAll ? 650 : Math.min(2500, amResult.skipDistanceKm || 0);
+    if (mode !== 'AM' || !txStation || !activeLink?.amResult?.hasSkipZone) return '';
+    const rKm = activeLink.amResult.isPenetratingAll
+      ? 650
+      : Math.min(2500, activeLink.amResult.skipDistanceKm || 0);
     if (rKm <= 0) return '';
-    return geodesicCircleLatLon(tx.lat, tx.lon, rKm, 72)
+    return geodesicCircleLatLon(txStation.lat, txStation.lon, rKm, 72)
       .map((p) => {
         const pr = layout.project(p.lat, p.lon);
         return `${pr.x.toFixed(1)},${pr.y.toFixed(1)}`;
       })
       .join(' ');
-  }, [mode, amResult, tx.lat, tx.lon, layout]);
+  }, [mode, txStation, activeLink, layout]);
+
+  let rxIdx = 0;
 
   return (
     <div className="print-break-avoid mb-3 overflow-hidden rounded-lg border border-slate-400 bg-slate-100">
-      {/* Map Frame */}
       <div
         className="relative mx-auto overflow-hidden bg-slate-200"
-        style={{
-          width: '100%',
-          aspectRatio: `${PRINT_MAP_W} / ${PRINT_MAP_H}`,
-        }}
+        style={{ width: '100%', aspectRatio: `${PRINT_MAP_W} / ${PRINT_MAP_H}` }}
       >
-        {/* Offline fallback subtle coordinate grid behind tiles */}
-        <svg
-          viewBox={`0 0 ${PRINT_MAP_W} ${PRINT_MAP_H}`}
-          className="absolute inset-0 h-full w-full"
-        >
+        {/* Subtle grid fallback when offline */}
+        <svg viewBox={`0 0 ${PRINT_MAP_W} ${PRINT_MAP_H}`} className="absolute inset-0 h-full w-full">
           <rect width={PRINT_MAP_W} height={PRINT_MAP_H} fill="#e8eef1" />
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <line
@@ -347,7 +332,7 @@ export default function PrintMapView({
           ))}
         </svg>
 
-        {/* Real OpenStreetMap / OpenTopoMap Tiles (exact % aligned to 680x270 viewBox) */}
+        {/* OSM / OpenTopoMap Tiles */}
         <div className="absolute inset-0 overflow-hidden">
           {layout.tiles.map((tile) => (
             <img
@@ -367,12 +352,8 @@ export default function PrintMapView({
           ))}
         </div>
 
-        {/* Crisp Vector Tactical Overlay */}
-        <svg
-          viewBox={`0 0 ${PRINT_MAP_W} ${PRINT_MAP_H}`}
-          className="absolute inset-0 h-full w-full"
-        >
-          {/* AM Ground Wave & Skip Zone Rings */}
+        {/* Crisp Vector Overlay */}
+        <svg viewBox={`0 0 ${PRINT_MAP_W} ${PRINT_MAP_H}`} className="absolute inset-0 h-full w-full">
           {amSkipPoints && (
             <polygon
               points={amSkipPoints}
@@ -392,230 +373,155 @@ export default function PrintMapView({
             />
           )}
 
-          {/* Faint Direct Line when Relay Active */}
-          {isRelayMode && (
-            <line
-              x1={txPt.x}
-              y1={txPt.y}
-              x2={rxPt.x}
-              y2={rxPt.y}
-              stroke="#475569"
-              strokeWidth="1.2"
-              strokeDasharray="4 4"
-              strokeOpacity="0.65"
-            />
-          )}
-
-          {/* RF Path Legs & Midpoint Labels */}
-          {legs.map((leg) => {
-            const midX = (leg.a.x + leg.b.x) / 2;
-            const midY = (leg.a.y + leg.b.y) / 2;
-            const pillW = Math.max(106, leg.label.length * 5.6);
+          {/* RF Links */}
+          {segments.map((seg) => {
+            const midX = (seg.a.x + seg.b.x) / 2;
+            const midY = (seg.a.y + seg.b.y) / 2;
+            const pillW = seg.label ? Math.max(92, seg.label.length * 5.4) : 0;
             return (
-              <g key={leg.id}>
-                {/* White halo for contrast over map roads */}
+              <g key={seg.key}>
                 <line
-                  x1={leg.a.x}
-                  y1={leg.a.y}
-                  x2={leg.b.x}
-                  y2={leg.b.y}
+                  x1={seg.a.x}
+                  y1={seg.a.y}
+                  x2={seg.b.x}
+                  y2={seg.b.y}
                   stroke="#ffffff"
-                  strokeWidth="5"
-                  strokeOpacity="0.85"
+                  strokeWidth={seg.isActive ? '4.8' : '3.5'}
+                  strokeOpacity="0.82"
                 />
                 <line
-                  x1={leg.a.x}
-                  y1={leg.a.y}
-                  x2={leg.b.x}
-                  y2={leg.b.y}
-                  stroke={leg.color}
-                  strokeWidth="2.8"
-                  strokeDasharray={leg.dashed ? '6 4' : undefined}
+                  x1={seg.a.x}
+                  y1={seg.a.y}
+                  x2={seg.b.x}
+                  y2={seg.b.y}
+                  stroke={seg.color}
+                  strokeWidth={seg.isActive ? '2.8' : '2'}
+                  strokeDasharray={seg.dashed ? '6 4' : undefined}
                 />
-
-                {/* Obstruction Marker ▲ */}
-                {leg.worst && (
-                  <g transform={`translate(${leg.worst.x}, ${leg.worst.y})`}>
+                {seg.worst && (
+                  <g transform={`translate(${seg.worst.x}, ${seg.worst.y})`}>
                     <rect
-                      x="-9"
-                      y="-9"
-                      width="18"
-                      height="18"
+                      x="-8"
+                      y="-8"
+                      width="16"
+                      height="16"
                       rx="3"
                       fill="#dc2626"
                       stroke="#ffffff"
-                      strokeWidth="1.5"
+                      strokeWidth="1.3"
                     />
-                    <text
-                      x="0"
-                      y="4"
-                      textAnchor="middle"
-                      fill="#ffffff"
-                      fontSize="10"
-                      fontWeight="700"
-                    >
+                    <text x="0" y="3.5" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="700">
                       ▲
                     </text>
                   </g>
                 )}
-
-                {/* Midpoint Distance/Azimuth Pill */}
-                <g transform={`translate(${midX}, ${midY})`}>
-                  <rect
-                    x={-pillW / 2}
-                    y="-10"
-                    width={pillW}
-                    height="19"
-                    rx="4"
-                    fill="rgba(15, 23, 42, 0.9)"
-                    stroke="#ffffff"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x="0"
-                    y="3"
-                    textAnchor="middle"
-                    fill="#ffffff"
-                    fontSize="9.5"
-                    fontWeight="700"
-                    fontFamily="JetBrains Mono, monospace"
-                  >
-                    {leg.label}
-                  </text>
-                </g>
+                {seg.label && (
+                  <g transform={`translate(${midX}, ${midY})`}>
+                    <rect
+                      x={-pillW / 2}
+                      y="-9"
+                      width={pillW}
+                      height="17"
+                      rx="4"
+                      fill="rgba(15, 23, 42, 0.88)"
+                      stroke="#ffffff"
+                      strokeWidth="0.9"
+                    />
+                    <text
+                      x="0"
+                      y="2.5"
+                      textAnchor="middle"
+                      fill="#ffffff"
+                      fontSize="8.8"
+                      fontWeight="700"
+                      fontFamily="JetBrains Mono, monospace"
+                    >
+                      {seg.label}
+                    </text>
+                  </g>
+                )}
               </g>
             );
           })}
 
-          {/* Tx Marker */}
-          <g transform={`translate(${txPt.x}, ${txPt.y})`}>
-            <circle r="16" fill="rgba(5, 150, 105, 0.22)" stroke="#059669" strokeWidth="1" />
-            <circle r="11" fill="#064e3b" stroke="#ffffff" strokeWidth="2.2" />
-            <text
-              x="0"
-              y="3.5"
-              textAnchor="middle"
-              fill="#ecfdf5"
-              fontSize="9.5"
-              fontWeight="700"
-              fontFamily="JetBrains Mono, monospace"
-            >
-              Tx
-            </text>
-            <rect
-              x="14"
-              y="-10"
-              width={Math.min(150, Math.max(54, tx.name.length * 6.2 + 12))}
-              height="18"
-              rx="3"
-              fill="rgba(255,255,255,0.92)"
-              stroke="#059669"
-              strokeWidth="1"
-            />
-            <text
-              x="19"
-              y="2.5"
-              fill="#064e3b"
-              fontSize="9.5"
-              fontWeight="700"
-            >
-              {tx.name.slice(0, 22)}
-            </text>
-          </g>
+          {/* All Station Markers */}
+          {stations.map((st) => {
+            const pt = layout.project(st.lat, st.lon);
+            if (st.role === 'rx') rxIdx += 1;
+            const code =
+              st.role === 'tx'
+                ? 'Tx'
+                : st.role === 'relay'
+                  ? 'RLY'
+                  : stations.filter((x) => x.role === 'rx').length === 1
+                    ? 'Rx'
+                    : `R${rxIdx}`;
 
-          {/* Relay Marker */}
-          {isRelayMode && rlyPt && (
-            <g transform={`translate(${rlyPt.x}, ${rlyPt.y})`}>
-              <rect
-                x="-10"
-                y="-10"
-                width="20"
-                height="20"
-                rx="3"
-                transform="rotate(45)"
-                fill="#0e7490"
-                stroke="#ffffff"
-                strokeWidth="2.2"
-              />
-              <text
-                x="0"
-                y="3"
-                textAnchor="middle"
-                fill="#ecfeff"
-                fontSize="8"
-                fontWeight="700"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                RLY
-              </text>
-              <rect
-                x="16"
-                y="-9"
-                width={Math.min(155, Math.max(54, relay.name.length * 6.2 + 12))}
-                height="18"
-                rx="3"
-                fill="rgba(255,255,255,0.92)"
-                stroke="#0891b2"
-                strokeWidth="1"
-              />
-              <text x="21" y="3" fill="#155e75" fontSize="9.5" fontWeight="700">
-                {relay.name.slice(0, 22)}
-              </text>
-            </g>
-          )}
+            const fill =
+              st.role === 'tx' ? '#064e3b' : st.role === 'relay' ? '#0e7490' : '#b45309';
+            const border =
+              st.role === 'tx' ? '#059669' : st.role === 'relay' ? '#0891b2' : '#d97706';
 
-          {/* Rx Marker */}
-          <g transform={`translate(${rxPt.x}, ${rxPt.y})`}>
-            <circle r="11" fill="#b45309" stroke="#ffffff" strokeWidth="2.2" />
-            <text
-              x="0"
-              y="3.5"
-              textAnchor="middle"
-              fill="#fffbeb"
-              fontSize="9.5"
-              fontWeight="700"
-              fontFamily="JetBrains Mono, monospace"
-            >
-              Rx
-            </text>
-            <rect
-              x="14"
-              y="-10"
-              width={Math.min(150, Math.max(54, rx.name.length * 6.2 + 12))}
-              height="18"
-              rx="3"
-              fill="rgba(255,255,255,0.92)"
-              stroke="#d97706"
-              strokeWidth="1"
-            />
-            <text x="19" y="2.5" fill="#78350f" fontSize="9.5" fontWeight="700">
-              {rx.name.slice(0, 22)}
-            </text>
-          </g>
+            return (
+              <g key={st.id} transform={`translate(${pt.x}, ${pt.y})`}>
+                {st.role === 'relay' ? (
+                  <rect
+                    x="-9.5"
+                    y="-9.5"
+                    width="19"
+                    height="19"
+                    rx="3"
+                    transform="rotate(45)"
+                    fill={fill}
+                    stroke="#ffffff"
+                    strokeWidth="2"
+                  />
+                ) : (
+                  <circle r="10.5" fill={fill} stroke="#ffffff" strokeWidth="2" />
+                )}
+                <text
+                  x="0"
+                  y="3"
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  fontSize="8.5"
+                  fontWeight="700"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {code}
+                </text>
+                <rect
+                  x="13"
+                  y="-9"
+                  width={Math.min(145, Math.max(48, st.name.length * 6 + 12))}
+                  height="17"
+                  rx="3"
+                  fill="rgba(255,255,255,0.92)"
+                  stroke={border}
+                  strokeWidth="0.9"
+                />
+                <text x="18" y="2.5" fill="#0f172a" fontSize="9" fontWeight="700">
+                  {st.name.slice(0, 20)}
+                </text>
+              </g>
+            );
+          })}
 
-          {/* North Arrow Badge (Top Right) */}
-          <g transform={`translate(${PRINT_MAP_W - 26}, 24)`}>
-            <circle r="15" fill="rgba(255,255,255,0.92)" stroke="#334155" strokeWidth="1.2" />
-            <polygon points="0,-10 4,2 0,-1 -4,2" fill="#0f172a" />
-            <text
-              x="0"
-              y="11"
-              textAnchor="middle"
-              fill="#0f172a"
-              fontSize="8.5"
-              fontWeight="700"
-              fontFamily="JetBrains Mono, monospace"
-            >
+          {/* North Arrow */}
+          <g transform={`translate(${PRINT_MAP_W - 24}, 22)`}>
+            <circle r="14" fill="rgba(255,255,255,0.92)" stroke="#334155" strokeWidth="1.1" />
+            <polygon points="0,-9 3.5,2 0,-1 -3.5,2" fill="#0f172a" />
+            <text x="0" y="10" textAnchor="middle" fill="#0f172a" fontSize="8" fontWeight="700" fontFamily="JetBrains Mono, monospace">
               N
             </text>
           </g>
 
-          {/* Scale Bar (Bottom Left) */}
+          {/* Scale Bar */}
           <g transform={`translate(12, ${PRINT_MAP_H - 22})`}>
             <rect
               x="-4"
               y="-6"
-              width={Math.max(70, layout.scalePx + 14)}
+              width={Math.max(68, layout.scalePx + 14)}
               height="20"
               rx="3"
               fill="rgba(255,255,255,0.9)"
@@ -624,14 +530,7 @@ export default function PrintMapView({
             />
             <line x1="2" y1="7" x2={2 + layout.scalePx} y2="7" stroke="#0f172a" strokeWidth="2.2" />
             <line x1="2" y1="3" x2="2" y2="9" stroke="#0f172a" strokeWidth="1.6" />
-            <line
-              x1={2 + layout.scalePx}
-              y1="3"
-              x2={2 + layout.scalePx}
-              y2="9"
-              stroke="#0f172a"
-              strokeWidth="1.6"
-            />
+            <line x1={2 + layout.scalePx} y1="3" x2={2 + layout.scalePx} y2="9" stroke="#0f172a" strokeWidth="1.6" />
             <text
               x={2 + layout.scalePx / 2}
               y="3"
@@ -645,31 +544,29 @@ export default function PrintMapView({
             </text>
           </g>
 
-          {/* Attribution Pill (Bottom Right) */}
-          <g transform={`translate(${PRINT_MAP_W - 8}, ${PRINT_MAP_H - 8})`}>
-            <text
-              x="0"
-              y="0"
-              textAnchor="end"
-              fill="#1e293b"
-              fontSize="8"
-              fontWeight="600"
-              style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: '2.5px' }}
-            >
-              {layout.tileAttribution} (Z{layout.zoom})
-            </text>
-          </g>
+          {/* Attribution */}
+          <text
+            x={PRINT_MAP_W - 8}
+            y={PRINT_MAP_H - 8}
+            textAnchor="end"
+            fill="#1e293b"
+            fontSize="8"
+            fontWeight="600"
+            style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: '2.5px' }}
+          >
+            {layout.tileAttribution} (Z{layout.zoom})
+          </text>
         </svg>
       </div>
 
-      {/* Compact Map Legend Strip */}
+      {/* Legend */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300 bg-slate-50 px-2.5 py-1 text-[10px] text-slate-700">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1">
             <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-700" />
             Tx แม่ข่าย
           </span>
-          {isRelayMode && (
+          {mode === 'FM' && relayStation && (
             <span className="inline-flex items-center gap-1">
               <span className="inline-block h-2.5 w-2.5 rotate-45 bg-cyan-700" />
               RLY ทวนสัญญาณ
@@ -682,17 +579,19 @@ export default function PrintMapView({
           {mode === 'FM' && (
             <span className="inline-flex items-center gap-1">
               <span className="inline-block rounded bg-red-600 px-1 text-[8px] font-bold text-white">▲</span>
-              จุดอุปสรรคภูมิประเทศ
+              จุดอุปสรรคภูเขา
             </span>
           )}
-          {mode === 'AM' && amResult?.hasSkipZone && (
+          {mode === 'AM' && activeLink?.amResult?.hasSkipZone && (
             <span className="inline-flex items-center gap-1 font-semibold text-red-700">
               <span className="inline-block h-2.5 w-2.5 rounded-full border border-dashed border-red-600 bg-red-200" />
               วงสีแดง = Skip Zone
             </span>
           )}
         </div>
-        <span className="font-mono text-[9.5px] text-slate-500">WGS84 Web Mercator</span>
+        <span className="font-mono text-[9.5px] text-slate-500">
+          รวม {stations.length} สถานี • WGS84 Web Mercator
+        </span>
       </div>
     </div>
   );

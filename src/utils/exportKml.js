@@ -31,43 +31,73 @@ function buildGeodesicCircleKmlCoords(latDeg, lonDeg, radiusKm, steps = 64) {
 }
 
 /**
- * Export tactical communication plan to KML for ATAK / Google Earth / Garmin
+ * Export multi-station tactical communication plan to KML (ATAK / Google Earth / Garmin)
  */
 export function exportCommPlanKml({
   mode,
   freqMHz,
-  tx,
-  rx,
-  relay,
-  relayEnabled,
-  txMgrs,
-  rxMgrs,
-  relayMgrs,
-  distanceKm,
-  bearing,
+  stations,
+  txStation,
+  relayStation,
+  rxStations,
+  stationMgrsMap,
   amResult,
 }) {
-  const docName = `CommPlan-TH (${mode} ${freqMHz.toFixed(2)} MHz)`;
-  const useRelay = mode === 'FM' && relayEnabled && relay;
+  const docName = `CommPlan-TH (${mode} ${freqMHz.toFixed(2)} MHz — ${stations.length} สถานี)`;
 
-  const pathCoords = useRelay
-    ? `${tx.lon},${tx.lat},0 ${relay.lon},${relay.lat},0 ${rx.lon},${rx.lat},0`
-    : `${tx.lon},${tx.lat},0 ${rx.lon},${rx.lat},0`;
+  const roleColor = {
+    tx: 'ff99d334',    // Emerald
+    relay: 'ffffd422', // Cyan
+    rx: 'ff24bffb',    // Amber
+  };
 
-  const relayPlacemark = useRelay
-    ? `
+  const roleTag = {
+    tx: '[TX]',
+    relay: '[RLY]',
+    rx: '[RX]',
+  };
+
+  const placemarks = stations
+    .map((st) => {
+      const mgrs = stationMgrsMap[st.id] || '';
+      const desc = `Role: ${st.role.toUpperCase()}\nMGRS: ${mgrs}\nPower: ${st.powerW}W | Ant Height: ${st.antHeightM}m AGL`;
+      return `
     <Placemark>
-      <name>${escapeXml(`[RLY] ${relay.name}`)}</name>
-      <description>${escapeXml(`MGRS: ${relayMgrs}\nHeight: ${relay.antHeightM}m AGL\nPower: ${relay.powerW}W`)}</description>
+      <name>${escapeXml(`${roleTag[st.role] || ''} ${st.name}`)}</name>
+      <description>${escapeXml(desc)}</description>
       <Style>
-        <IconStyle><color>ffffd422</color><scale>1.1</scale></IconStyle>
+        <IconStyle><color>${roleColor[st.role] || 'ffffffff'}</color><scale>1.2</scale></IconStyle>
       </Style>
-      <Point><coordinates>${relay.lon},${relay.lat},0</coordinates></Point>
-    </Placemark>`
-    : '';
+      <Point><coordinates>${st.lon},${st.lat},0</coordinates></Point>
+    </Placemark>`;
+    })
+    .join('');
+
+  const linkPlacemarks =
+    txStation && rxStations.length > 0
+      ? rxStations
+          .map((rx) => {
+            const useRelay = mode === 'FM' && relayStation;
+            const coords = useRelay
+              ? `${txStation.lon},${txStation.lat},0 ${relayStation.lon},${relayStation.lat},0 ${rx.lon},${rx.lat},0`
+              : `${txStation.lon},${txStation.lat},0 ${rx.lon},${rx.lat},0`;
+            return `
+    <Placemark>
+      <name>${escapeXml(`${txStation.name} -> ${rx.name}`)}</name>
+      <Style>
+        <LineStyle><color>ff99d334</color><width>3</width></LineStyle>
+      </Style>
+      <LineString>
+        <tessellate>1</tessellate>
+        <coordinates>${coords}</coordinates>
+      </LineString>
+    </Placemark>`;
+          })
+          .join('')
+      : '';
 
   const skipZonePlacemark =
-    mode === 'AM' && amResult?.hasSkipZone && amResult.skipDistanceKm
+    mode === 'AM' && txStation && amResult?.hasSkipZone && amResult.skipDistanceKm
       ? `
     <Placemark>
       <name>Skip Zone Outer Limit (${amResult.skipDistanceKm} km)</name>
@@ -79,7 +109,7 @@ export function exportCommPlanKml({
       <Polygon>
         <outerBoundaryIs>
           <LinearRing>
-            <coordinates>${buildGeodesicCircleKmlCoords(tx.lat, tx.lon, Math.min(2500, amResult.skipDistanceKm))}</coordinates>
+            <coordinates>${buildGeodesicCircleKmlCoords(txStation.lat, txStation.lon, Math.min(2500, amResult.skipDistanceKm))}</coordinates>
           </LinearRing>
         </outerBoundaryIs>
       </Polygon>
@@ -90,34 +120,8 @@ export function exportCommPlanKml({
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
     <name>${escapeXml(docName)}</name>
-    <description>${escapeXml(`Distance: ${distanceKm.toFixed(2)} km | Azimuth: ${bearing.azimuth.toFixed(1)}°`)}</description>
-    <Placemark>
-      <name>${escapeXml(`[TX] ${tx.name}`)}</name>
-      <description>${escapeXml(`MGRS: ${txMgrs}\nPower: ${tx.powerW}W | Ant Height: ${tx.antHeightM}m`)}</description>
-      <Style>
-        <IconStyle><color>ff99d334</color><scale>1.2</scale></IconStyle>
-      </Style>
-      <Point><coordinates>${tx.lon},${tx.lat},0</coordinates></Point>
-    </Placemark>
-    ${relayPlacemark}
-    <Placemark>
-      <name>${escapeXml(`[RX] ${rx.name}`)}</name>
-      <description>${escapeXml(`MGRS: ${rxMgrs}\nSensitivity: ${rx.rxSensitivityDbm} dBm | Ant Height: ${rx.antHeightM}m`)}</description>
-      <Style>
-        <IconStyle><color>ff24bffb</color><scale>1.2</scale></IconStyle>
-      </Style>
-      <Point><coordinates>${rx.lon},${rx.lat},0</coordinates></Point>
-    </Placemark>
-    <Placemark>
-      <name>${escapeXml(`RF Link ${mode} ${freqMHz.toFixed(2)} MHz`)}</name>
-      <Style>
-        <LineStyle><color>ff99d334</color><width>3</width></LineStyle>
-      </Style>
-      <LineString>
-        <tessellate>1</tessellate>
-        <coordinates>${pathCoords}</coordinates>
-      </LineString>
-    </Placemark>
+    ${placemarks}
+    ${linkPlacemarks}
     ${skipZonePlacemark}
   </Document>
 </kml>`;

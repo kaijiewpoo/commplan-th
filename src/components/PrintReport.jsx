@@ -1,15 +1,12 @@
 import PrintMapView from './PrintMapView';
 
-/**
- * Dedicated Print-Friendly PDF Report (A4) with Tactical Route Map + Vector SVG Charts
- */
 function PrintFmSvgChart({ fmResult, title }) {
   const profile = fmResult?.profile || [];
   if (profile.length < 2) return null;
 
   const W = 680;
-  const H = 175;
-  const pad = { top: 18, right: 20, bottom: 26, left: 44 };
+  const H = 165;
+  const pad = { top: 18, right: 20, bottom: 24, left: 44 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
@@ -27,21 +24,24 @@ function PrintFmSvgChart({ fmResult, title }) {
   const sx = (d) => pad.left + (d / maxD) * plotW;
   const sy = (y) => pad.top + plotH - ((y - minY) / spanY) * plotH;
 
-  const terrainLine = profile.map((p) => `${sx(p.distanceKm).toFixed(1)},${sy(p.terrainEffectiveM).toFixed(1)}`).join(' ');
+  const terrainLine = profile
+    .map((p) => `${sx(p.distanceKm).toFixed(1)},${sy(p.terrainEffectiveM).toFixed(1)}`)
+    .join(' ');
   const terrainArea = `${sx(0).toFixed(1)},${(pad.top + plotH).toFixed(1)} ${terrainLine} ${sx(maxD).toFixed(1)},${(pad.top + plotH).toFixed(1)}`;
   const losLine = `${sx(0).toFixed(1)},${sy(profile[0].losM).toFixed(1)} ${sx(maxD).toFixed(1)},${sy(profile[profile.length - 1].losM).toFixed(1)}`;
-  const f60Low = profile.map((p) => `${sx(p.distanceKm).toFixed(1)},${sy(p.fresnel60LowerM).toFixed(1)}`).join(' ');
+  const f60Low = profile
+    .map((p) => `${sx(p.distanceKm).toFixed(1)},${sy(p.fresnel60LowerM).toFixed(1)}`)
+    .join(' ');
 
   return (
     <div className="print-break-avoid mb-3 rounded-lg border border-slate-300 bg-white p-2.5">
       <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-slate-800">
         <span>{title}</span>
-        <span className="font-mono text-[10px] font-normal text-slate-600">
-          K=4/3 • เส้นทึบ: ภูมิประเทศ | เส้นประเขียว: LOS | เส้นประฟ้า: 60% Fresnel
+        <span className="font-mono text-[9.5px] font-normal text-slate-600">
+          K=4/3 • ทึบ: ภูมิประเทศ | ประเขียว: LOS | ประฟ้า: 60% Fresnel
         </span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full">
-        {/* Horizontal Grid */}
         {[0, 0.25, 0.5, 0.75, 1].map((t) => {
           const yVal = minY + t * spanY;
           const yPos = sy(yVal);
@@ -54,15 +54,9 @@ function PrintFmSvgChart({ fmResult, title }) {
             </g>
           );
         })}
-
-        {/* Terrain Area */}
         <polygon points={terrainArea} fill="#d1fae5" stroke="none" />
         <polyline points={terrainLine} fill="none" stroke="#047857" strokeWidth="1.6" />
-
-        {/* 60% Fresnel Lower */}
         <polyline points={f60Low} fill="none" stroke="#0284c7" strokeWidth="1.2" strokeDasharray="4 3" />
-
-        {/* LOS */}
         <polyline
           points={losLine}
           fill="none"
@@ -70,8 +64,6 @@ function PrintFmSvgChart({ fmResult, title }) {
           strokeWidth="2"
           strokeDasharray="6 3"
         />
-
-        {/* Worst obstruction point */}
         {fmResult.worstPoint && (fmResult.isLosBlocked || !fmResult.isFresnel60Clear) && (
           <circle
             cx={sx(fmResult.worstPoint.distanceKm)}
@@ -82,13 +74,11 @@ function PrintFmSvgChart({ fmResult, title }) {
             strokeWidth="1"
           />
         )}
-
-        {/* X Axis labels */}
         {[0, 0.25, 0.5, 0.75, 1].map((t) => (
           <text
             key={t}
             x={pad.left + t * plotW}
-            y={H - 6}
+            y={H - 5}
             textAnchor="middle"
             fontSize="9"
             fill="#475569"
@@ -107,8 +97,8 @@ function PrintAmSvgChart({ amResult, freqMHz }) {
   if (data.length < 2) return null;
 
   const W = 680;
-  const H = 165;
-  const pad = { top: 18, right: 20, bottom: 26, left: 42 };
+  const H = 160;
+  const pad = { top: 18, right: 20, bottom: 24, left: 42 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
@@ -123,7 +113,7 @@ function PrintAmSvgChart({ amResult, freqMHz }) {
     <div className="print-break-avoid mb-3 rounded-lg border border-slate-300 bg-white p-2.5">
       <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-slate-800">
         <span>กราฟพยากรณ์ความถี่ HF ราย 24 ชม. (ละติจูด {amResult.midLat}°N)</span>
-        <span className="font-mono text-[10px] font-normal text-slate-600">
+        <span className="font-mono text-[9.5px] font-normal text-slate-600">
           แดง: MUF | เขียว: FOT | เทา: LUF | ส้มประ: ความถี่ที่เลือก ({freqMHz.toFixed(2)} MHz)
         </span>
       </div>
@@ -136,32 +126,12 @@ function PrintAmSvgChart({ amResult, freqMHz }) {
             </text>
           </g>
         ))}
-
-        {/* Selected Frequency horizontal line */}
-        <line
-          x1={pad.left}
-          y1={sy(freqMHz)}
-          x2={W - pad.right}
-          y2={sy(freqMHz)}
-          stroke="#d97706"
-          strokeWidth="1.5"
-          strokeDasharray="5 3"
-        />
-
+        <line x1={pad.left} y1={sy(freqMHz)} x2={W - pad.right} y2={sy(freqMHz)} stroke="#d97706" strokeWidth="1.5" strokeDasharray="5 3" />
         <polyline points={mufPts} fill="none" stroke="#dc2626" strokeWidth="1.6" />
         <polyline points={fotPts} fill="none" stroke="#059669" strokeWidth="2.2" />
         <polyline points={lufPts} fill="none" stroke="#64748b" strokeWidth="1.4" />
-
         {[0, 4, 8, 12, 16, 20, 23].map((hr) => (
-          <text
-            key={hr}
-            x={sx(hr)}
-            y={H - 6}
-            textAnchor="middle"
-            fontSize="9"
-            fill="#475569"
-            fontFamily="JetBrains Mono, monospace"
-          >
+          <text key={hr} x={sx(hr)} y={H - 5} textAnchor="middle" fontSize="9" fill="#475569" fontFamily="JetBrains Mono, monospace">
             {String(hr).padStart(2, '0')}:00
           </text>
         ))}
@@ -173,26 +143,15 @@ function PrintAmSvgChart({ amResult, freqMHz }) {
 export default function PrintReport({
   mode,
   freqMHz,
-  tx,
-  rx,
-  relay,
-  relayEnabled,
-  txMgrs,
-  rxMgrs,
-  relayMgrs,
-  txRadio,
-  rxRadio,
-  relayRadio,
-  txAntenna,
-  rxAntenna,
-  relayAntenna,
-  distanceKm,
-  bearing,
-  fmResult,
-  relaySummary,
+  stations,
+  txStation,
+  relayStation,
+  stationMgrsMap,
+  radios,
+  antennas,
+  netLinks,
+  activeLink,
   clutterProfile,
-  amResult,
-  elevationMeta,
   printTileStyle = 'osm',
 }) {
   const nowStr = new Date().toLocaleString('th-TH', {
@@ -200,65 +159,38 @@ export default function PrintReport({
     timeStyle: 'short',
   });
 
-  const isRelayMode = mode === 'FM' && relayEnabled && relay && relaySummary;
-  const activeResult = mode === 'FM' ? (isRelayMode ? relaySummary : fmResult) : amResult;
-  const displayDist = isRelayMode ? relaySummary.totalDistKm : distanceKm;
+  const roleThai = {
+    tx: 'แม่ข่าย (Tx)',
+    relay: 'ทวนสัญญาณ (RLY)',
+    rx: 'ลูกข่าย (Rx)',
+  };
+
+  const activeRes = activeLink
+    ? mode === 'FM'
+      ? activeLink.relaySummary || activeLink.fmResult
+      : activeLink.amResult
+    : null;
 
   return (
     <div className="print-only hidden bg-white p-2 text-slate-900">
       {/* Header */}
-      <div className="mb-4 border-b-2 border-slate-900 pb-3">
+      <div className="mb-3 border-b-2 border-slate-900 pb-2.5">
         <div className="flex items-start justify-between">
           <div>
             <div className="text-xs font-bold tracking-widest text-slate-500 uppercase">
               COMMPLAN TH — RADIO COMMUNICATION PLAN REPORT
             </div>
-            <h1 className="mt-0.5 text-xl font-bold text-slate-950">
-              เอกสารรายงานแผนการติดต่อสื่อสารวิทยุ (
-              {mode === 'FM'
-                ? isRelayMode
-                  ? 'FM VHF/UHF + Relay ทวนสัญญาณ'
-                  : 'FM VHF/UHF'
-                : 'AM HF/NVIS/Skywave'}
-              )
+            <h1 className="mt-0.5 text-lg font-bold text-slate-950">
+              เอกสารรายงานแผนการติดต่อสื่อสารวิทยุ ({mode === 'FM' ? 'FM VHF/UHF' : 'AM HF/NVIS/Skywave'}
+              {mode === 'FM' && relayStation ? ' + Relay' : ''})
             </h1>
           </div>
           <div className="text-right text-xs text-slate-600">
             <div>จัดทำเมื่อ: {nowStr}</div>
-            <div>ระบบพิกัด: WGS84 / MGRS</div>
+            <div>
+              ความถี่: <strong className="font-mono">{freqMHz.toFixed(3)} MHz</strong> • รวม {stations.length} สถานี
+            </div>
           </div>
-        </div>
-      </div>
-
-      {/* Executive Summary Grid */}
-      <div className="print-break-avoid mb-4 grid grid-cols-5 gap-2 rounded-lg border border-slate-300 bg-slate-50 p-3 text-center">
-        <div>
-          <div className="text-[10px] font-semibold text-slate-500">ระยะทางรวม</div>
-          <div className="font-mono text-base font-bold">{displayDist.toFixed(2)} กม.</div>
-        </div>
-        <div>
-          <div className="text-[10px] font-semibold text-slate-500">มุมทิศทาง (Bearing)</div>
-          <div className="font-mono text-base font-bold">
-            {bearing.azimuth.toFixed(1)}° ({bearing.cardinalEn})
-          </div>
-        </div>
-        <div>
-          <div className="text-[10px] font-semibold text-slate-500">ความถี่ใช้งาน</div>
-          <div className="font-mono text-base font-bold">{freqMHz.toFixed(3)} MHz</div>
-        </div>
-        <div>
-          <div className="text-[10px] font-semibold text-slate-500">Path Loss</div>
-          <div className="font-mono text-base font-bold">
-            {mode === 'FM' && isRelayMode
-              ? `${Math.max(relaySummary.leg1?.totalPathLossDb ?? 0, relaySummary.leg2?.totalPathLossDb ?? 0).toFixed(1)} dB`
-              : activeResult?.totalPathLossDb
-                ? `${activeResult.totalPathLossDb.toFixed(1)} dB`
-                : '—'}
-          </div>
-        </div>
-        <div>
-          <div className="text-[10px] font-semibold text-slate-500">สถานะการสื่อสาร</div>
-          <div className="text-sm font-bold text-slate-950">{activeResult?.status || '—'}</div>
         </div>
       </div>
 
@@ -268,209 +200,180 @@ export default function PrintReport({
           1. แผนที่แนวการติดต่อสื่อสาร (Tactical Route Map)
         </h2>
         <PrintMapView
-          tx={tx}
-          rx={rx}
-          relay={relay}
-          relayEnabled={relayEnabled}
+          stations={stations}
+          txStation={txStation}
+          relayStation={relayStation}
+          netLinks={netLinks}
+          activeLink={activeLink}
           mode={mode}
-          fmResult={fmResult}
-          relaySummary={relaySummary}
-          amResult={amResult}
           tileStyle={printTileStyle}
         />
       </div>
 
-      {/* Section 2: Station Comparison Table */}
-      <div className="print-break-avoid mb-4">
-        <h2 className="mb-1.5 text-sm font-bold text-slate-900">2. ข้อมูลสถานีวิทยุและพิกัดภูมิศาสตร์</h2>
-        <table className="w-full border-collapse border border-slate-300 text-xs">
+      {/* Section 2: All Stations Table */}
+      <div className="print-break-avoid mb-3">
+        <h2 className="mb-1.5 text-sm font-bold text-slate-900">
+          2. บัญชีรายชื่อสถานีวิทยุและพิกัดภูมิศาสตร์ ({stations.length} สถานี)
+        </h2>
+        <table className="w-full border-collapse border border-slate-300 text-[11px]">
           <thead>
             <tr className="bg-slate-100 text-left">
-              <th className="border border-slate-300 px-2 py-1.5">รายการ</th>
-              <th className="border border-slate-300 px-2 py-1.5">สถานีแม่ข่าย (Tx)</th>
-              {isRelayMode && (
-                <th className="border border-slate-300 px-2 py-1.5">สถานีทวนสัญญาณ (Relay)</th>
-              )}
-              <th className="border border-slate-300 px-2 py-1.5">สถานีลูกข่าย (Rx)</th>
+              <th className="border border-slate-300 px-2 py-1">บทบาท</th>
+              <th className="border border-slate-300 px-2 py-1">ชื่อสถานี</th>
+              <th className="border border-slate-300 px-2 py-1">พิกัด WGS84</th>
+              <th className="border border-slate-300 px-2 py-1">พิกัด MGRS</th>
+              <th className="border border-slate-300 px-2 py-1">วิทยุ / สายอากาศ / เสา</th>
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td className="border border-slate-300 px-2 py-1 font-medium">ชื่อสถานี</td>
-              <td className="border border-slate-300 px-2 py-1">{tx.name}</td>
-              {isRelayMode && <td className="border border-slate-300 px-2 py-1">{relay.name}</td>}
-              <td className="border border-slate-300 px-2 py-1">{rx.name}</td>
-            </tr>
-            <tr>
-              <td className="border border-slate-300 px-2 py-1 font-medium">พิกัด WGS84</td>
-              <td className="font-mono border border-slate-300 px-2 py-1">
-                {tx.lat.toFixed(5)}, {tx.lon.toFixed(5)}
-              </td>
-              {isRelayMode && (
-                <td className="font-mono border border-slate-300 px-2 py-1">
-                  {relay.lat.toFixed(5)}, {relay.lon.toFixed(5)}
-                </td>
-              )}
-              <td className="font-mono border border-slate-300 px-2 py-1">
-                {rx.lat.toFixed(5)}, {rx.lon.toFixed(5)}
-              </td>
-            </tr>
-            <tr>
-              <td className="border border-slate-300 px-2 py-1 font-medium">พิกัด MGRS</td>
-              <td className="font-mono border border-slate-300 px-2 py-1 font-semibold">{txMgrs}</td>
-              {isRelayMode && (
-                <td className="font-mono border border-slate-300 px-2 py-1 font-semibold">{relayMgrs}</td>
-              )}
-              <td className="font-mono border border-slate-300 px-2 py-1 font-semibold">{rxMgrs}</td>
-            </tr>
-            <tr>
-              <td className="border border-slate-300 px-2 py-1 font-medium">วิทยุ / กำลังส่ง</td>
-              <td className="border border-slate-300 px-2 py-1">
-                {txRadio.shortName} ({tx.powerW} W)
-              </td>
-              {isRelayMode && (
-                <td className="border border-slate-300 px-2 py-1">
-                  {relayRadio ? `${relayRadio.shortName} (${relay.powerW} W)` : `Relay (${relay.powerW} W)`}
-                </td>
-              )}
-              <td className="border border-slate-300 px-2 py-1">
-                {rxRadio.shortName} ({rx.rxSensitivityDbm} dBm)
-              </td>
-            </tr>
-            <tr>
-              <td className="border border-slate-300 px-2 py-1 font-medium">สายอากาศ / ความสูงเสา</td>
-              <td className="border border-slate-300 px-2 py-1">
-                {txAntenna.shortName} • {tx.antHeightM} ม.
-              </td>
-              {isRelayMode && (
-                <td className="border border-slate-300 px-2 py-1">
-                  {relayAntenna ? `${relayAntenna.shortName} • ${relay.antHeightM} ม.` : `สูง ${relay.antHeightM} ม.`}
-                </td>
-              )}
-              <td className="border border-slate-300 px-2 py-1">
-                {rxAntenna.shortName} • {rx.antHeightM} ม.
-              </td>
-            </tr>
+            {stations.map((st) => {
+              const r = radios.find((x) => x.id === st.radioId);
+              const a = antennas.find((x) => x.id === st.antennaId);
+              return (
+                <tr key={st.id}>
+                  <td className="border border-slate-300 px-2 py-1 font-semibold">
+                    {roleThai[st.role] || st.role}
+                  </td>
+                  <td className="border border-slate-300 px-2 py-1">{st.name}</td>
+                  <td className="font-mono border border-slate-300 px-2 py-1">
+                    {st.lat.toFixed(5)}, {st.lon.toFixed(5)}
+                  </td>
+                  <td className="font-mono border border-slate-300 px-2 py-1 font-semibold">
+                    {stationMgrsMap[st.id] || ''}
+                  </td>
+                  <td className="border border-slate-300 px-2 py-1">
+                    {r?.shortName || st.radioId} ({st.powerW}W) • {a?.shortName || st.antennaId} • {st.antHeightM} ม.
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
-      {/* Embedded Vector Chart */}
-      <div className="mb-3">
-        <h2 className="mb-1.5 text-sm font-bold text-slate-900">
-          3. กราฟวิเคราะห์การแพร่กระจายคลื่นและ Link Budget
-        </h2>
-        {mode === 'FM' && !isRelayMode && fmResult && (
-          <PrintFmSvgChart
-            fmResult={fmResult}
-            title={`กราฟหน้าตัดภูมิประเทศ 50 จุด (Tx → Rx: ${distanceKm.toFixed(1)} กม. • ${elevationMeta?.sourceLabel || ''})`}
-          />
-        )}
-        {mode === 'FM' && isRelayMode && (
-          <>
-            {relaySummary.leg1 && (
-              <PrintFmSvgChart
-                fmResult={relaySummary.leg1}
-                title={`ช่วงที่ 1 (Tx → Relay: ${relaySummary.leg1DistKm.toFixed(1)} กม. • สถานะ: ${relaySummary.leg1.status})`}
-              />
-            )}
-            {relaySummary.leg2 && (
-              <PrintFmSvgChart
-                fmResult={relaySummary.leg2}
-                title={`ช่วงที่ 2 (Relay → Rx: ${relaySummary.leg2DistKm.toFixed(1)} กม. • สถานะ: ${relaySummary.leg2.status})`}
-              />
-            )}
-          </>
-        )}
-        {mode === 'AM' && amResult && <PrintAmSvgChart amResult={amResult} freqMHz={freqMHz} />}
-      </div>
-
-      {/* Detailed Table */}
-      <div className="print-break-avoid mb-4">
-        {mode === 'FM' && fmResult && !isRelayMode && (
-          <table className="w-full border-collapse border border-slate-300 text-xs">
+      {/* Section 3: Network Link Summary Table */}
+      {netLinks.length > 0 && (
+        <div className="print-break-avoid mb-3">
+          <h2 className="mb-1.5 text-sm font-bold text-slate-900">
+            3. ตารางสรุปผลการประเมินโครงข่ายการติดต่อสื่อสาร ({netLinks.length} เส้นทาง)
+          </h2>
+          <table className="w-full border-collapse border border-slate-300 text-[11px]">
+            <thead>
+              <tr className="bg-slate-100 text-left">
+                <th className="border border-slate-300 px-2 py-1">เส้นทาง (Tx → Rx)</th>
+                <th className="border border-slate-300 px-2 py-1 text-right">ระยะทาง</th>
+                <th className="border border-slate-300 px-2 py-1 text-center">มุมทิศ</th>
+                <th className="border border-slate-300 px-2 py-1 text-right">Path Loss</th>
+                <th className="border border-slate-300 px-2 py-1 text-right">Rx Power</th>
+                <th className="border border-slate-300 px-2 py-1">สถานะ</th>
+              </tr>
+            </thead>
             <tbody>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">สภาพแวดล้อม (Clutter)</td>
-                <td className="border border-slate-300 px-2.5 py-1">{clutterProfile?.label || '0 dB'}</td>
-                <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">ความสูงพื้นดิน Tx / Rx</td>
-                <td className="font-mono border border-slate-300 px-2.5 py-1">
-                  {fmResult.txGroundM} ม. / {fmResult.rxGroundM} ม.
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">Radio Horizon (K=4/3)</td>
-                <td className="font-mono border border-slate-300 px-2.5 py-1">
-                  เสา {fmResult.radioHorizonAntKm.toFixed(1)} กม. / รวมภูมิประเทศ {fmResult.radioHorizonEffectiveKm.toFixed(1)} กม.
-                </td>
-                <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">1st Fresnel Clearance ต่ำสุด</td>
-                <td className="font-mono border border-slate-300 px-2.5 py-1">
-                  {fmResult.worstFresnelPct.toFixed(1)}% (เกณฑ์ ≥ 60%)
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">FSPL / Diffraction / Clutter</td>
-                <td className="font-mono border border-slate-300 px-2.5 py-1">
-                  {fmResult.fsplDb.toFixed(1)} / {fmResult.diffractionLossDb.toFixed(1)} / {fmResult.clutterLossDb.toFixed(1)} dB
-                </td>
-                <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">Rx Power / Fade Margin</td>
-                <td className="font-mono border border-slate-300 px-2.5 py-1 font-bold">
-                  {fmResult.rxPowerDbm.toFixed(1)} dBm ({fmResult.fadeMarginDb >= 0 ? '+' : ''}{fmResult.fadeMarginDb.toFixed(1)} dB)
-                </td>
-              </tr>
+              {netLinks.map((lnk) => {
+                const res = mode === 'FM' ? lnk.relaySummary || lnk.fmResult : lnk.amResult;
+                const dist =
+                  mode === 'FM' && lnk.relaySummary ? lnk.relaySummary.totalDistKm : lnk.distanceKm;
+                const pl =
+                  mode === 'FM' && lnk.relaySummary
+                    ? Math.max(
+                        lnk.relaySummary.leg1?.totalPathLossDb ?? 0,
+                        lnk.relaySummary.leg2?.totalPathLossDb ?? 0
+                      )
+                    : res?.totalPathLossDb;
+                const rxp =
+                  mode === 'FM' && lnk.relaySummary
+                    ? Math.min(
+                        lnk.relaySummary.leg1?.rxPowerDbm ?? -999,
+                        lnk.relaySummary.leg2?.rxPowerDbm ?? -999
+                      )
+                    : res?.rxPowerDbm;
+                return (
+                  <tr key={lnk.rx.id}>
+                    <td className="border border-slate-300 px-2 py-1 font-medium">
+                      {lnk.tx.name} → {lnk.rx.name}
+                      {mode === 'FM' && lnk.relaySummary ? ' (ผ่าน RLY)' : ''}
+                    </td>
+                    <td className="font-mono border border-slate-300 px-2 py-1 text-right">
+                      {dist.toFixed(1)} กม.
+                    </td>
+                    <td className="font-mono border border-slate-300 px-2 py-1 text-center">
+                      {lnk.bearing.azimuth.toFixed(1)}° ({lnk.bearing.cardinalEn})
+                    </td>
+                    <td className="font-mono border border-slate-300 px-2 py-1 text-right">
+                      {Number.isFinite(pl) ? `${pl.toFixed(1)} dB` : '—'}
+                    </td>
+                    <td className="font-mono border border-slate-300 px-2 py-1 text-right">
+                      {Number.isFinite(rxp) ? `${rxp.toFixed(1)} dBm` : '—'}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1 font-bold">
+                      {res?.status || '—'}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
-        )}
-
-        {mode === 'AM' && amResult && (
-          <table className="w-full border-collapse border border-slate-300 text-xs">
-            <tbody>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">ช่วงเวลา / ดวงอาทิตย์</td>
-                <td className="border border-slate-300 px-2.5 py-1">
-                  {amResult.timeSlot.label} • {amResult.solarActivity.label}
-                </td>
-                <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">โหมดคลื่น</td>
-                <td className="border border-slate-300 px-2.5 py-1 font-semibold">{amResult.waveModeThai}</td>
-              </tr>
-              <tr>
-                <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">LUF / FOT / MUF / foF2</td>
-                <td className="font-mono border border-slate-300 px-2.5 py-1 font-semibold">
-                  {amResult.lufMHz.toFixed(2)} / {amResult.fotMHz.toFixed(2)} / {amResult.mufMHz.toFixed(2)} / {amResult.foF2.toFixed(2)} MHz
-                </td>
-                <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">Takeoff Angle / Skip</td>
-                <td className="font-mono border border-slate-300 px-2.5 py-1">
-                  {amResult.takeoffAngleDeg.toFixed(1)}° •{' '}
-                  {amResult.isPenetratingAll
-                    ? 'ทะลุชั้นบรรยากาศ'
-                    : amResult.skipDistanceKm
-                      ? `Skip ${amResult.skipDistanceKm} กม.`
-                      : 'ไม่มี Skip Zone'}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {/* Assessment & Recommendation */}
-      {activeResult && (
-        <div className="print-break-avoid rounded-lg border border-slate-400 bg-slate-50 p-3 text-xs">
-          <div className="mb-1 text-sm font-bold text-slate-950">
-            4. สรุปสถานะและข้อเสนอแนะเชิงยุทธวิธี: {activeResult.status}
-          </div>
-          <p className="mb-1 text-slate-800">
-            <strong>ผลการวิเคราะห์:</strong> {activeResult.statusReason}
-          </p>
-          <p className="text-slate-800">
-            <strong>ข้อเสนอแนะ:</strong> {activeResult.recommendation}
-          </p>
         </div>
       )}
 
-      <div className="mt-5 flex justify-between border-t border-slate-300 pt-2 text-[10px] text-slate-500">
+      {/* Section 4: Active Link Graphs & Recommendation */}
+      {activeLink && (
+        <div className="mb-3">
+          <h2 className="mb-1.5 text-sm font-bold text-slate-900">
+            4. กราฟวิเคราะห์เส้นทางหลัก ({activeLink.tx.name} → {activeLink.rx.name})
+          </h2>
+
+          {mode === 'FM' && !activeLink.relaySummary && activeLink.fmResult && (
+            <PrintFmSvgChart
+              fmResult={activeLink.fmResult}
+              title={`หน้าตัดภูมิประเทศ 50 จุด (${activeLink.distanceKm.toFixed(1)} กม. • Clutter: ${clutterProfile?.label || '0 dB'})`}
+            />
+          )}
+
+          {mode === 'FM' && activeLink.relaySummary && (
+            <>
+              {activeLink.relaySummary.leg1 && (
+                <PrintFmSvgChart
+                  fmResult={activeLink.relaySummary.leg1}
+                  title={`ช่วงที่ 1 (Tx → Relay: ${activeLink.relaySummary.leg1DistKm.toFixed(1)} กม. • ${activeLink.relaySummary.leg1.status})`}
+                />
+              )}
+              {activeLink.relaySummary.leg2 && (
+                <PrintFmSvgChart
+                  fmResult={activeLink.relaySummary.leg2}
+                  title={`ช่วงที่ 2 (Relay → Rx: ${activeLink.relaySummary.leg2DistKm.toFixed(1)} กม. • ${activeLink.relaySummary.leg2.status})`}
+                />
+              )}
+            </>
+          )}
+
+          {mode === 'AM' && activeLink.amResult && (
+            <PrintAmSvgChart amResult={activeLink.amResult} freqMHz={freqMHz} />
+          )}
+
+          {activeRes && (
+            <div className="print-break-avoid rounded-lg border border-slate-400 bg-slate-50 p-3 text-xs">
+              <div className="mb-1 text-sm font-bold text-slate-950">
+                สรุปและข้อเสนอแนะเชิงยุทธวิธี: {activeRes.status}
+              </div>
+              <p className="mb-1 text-slate-800">
+                <strong>ผลการวิเคราะห์:</strong> {activeRes.statusReason}
+              </p>
+              <p className="text-slate-800">
+                <strong>ข้อเสนอแนะ:</strong> {activeRes.recommendation}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="mt-4 flex justify-between border-t border-slate-300 pt-2 text-[10px] text-slate-500">
         <span>CommPlan TH — ระบบวางแผนการติดต่อสื่อสารวิทยุ AM (HF/NVIS) และ FM (VHF/UHF)</span>
-        <span>Back Azimuth (Rx → Tx): {bearing.backAzimuth.toFixed(1)}° ({bearing.backCardinalThai})</span>
+        <span>
+          {activeLink
+            ? `Back Azimuth (Rx → Tx): ${activeLink.bearing.backAzimuth.toFixed(1)}° (${activeLink.bearing.backCardinalThai})`
+            : 'WGS84 / MGRS'}
+        </span>
       </div>
     </div>
   );

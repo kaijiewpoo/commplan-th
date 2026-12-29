@@ -108,28 +108,28 @@ export default function UserGuideModal({ isOpen, onClose, currentMode }) {
                   </div>
                   <ol className="list-decimal space-y-1.5 pl-4 text-slate-200">
                     <li>
-                      <strong className="text-slate-100">เลือกโหมดการสื่อสาร</strong> ที่แถบด้านบน:{' '}
-                      <span className="font-mono text-emerald-300">FM (VHF/UHF)</span> สำหรับการติดต่อแนวสายตา (LOS) หรือ{' '}
-                      <span className="font-mono text-emerald-300">AM (HF/NVIS)</span> สำหรับการติดต่อข้ามภูเขาและระยะไกล
+                      <strong className="text-slate-100">เปิดแผนที่โล่งพร้อมวางสถานีเอง</strong>{' '}
+                      เมื่อเปิดโปรแกรมทุกอย่างจะโล่งสะอาด เลือกโหมด{' '}
+                      <span className="font-mono text-emerald-300">FM (VHF/UHF)</span> หรือ{' '}
+                      <span className="font-mono text-emerald-300">AM (HF/NVIS)</span> ที่แถบด้านบน
                     </li>
                     <li>
-                      <strong className="text-slate-100">กำหนดตำแหน่งสถานี Tx (แม่ข่าย) และ Rx (ลูกข่าย)</strong>{' '}
-                      ทำได้ 3 วิธี: ลากหมุดบนแผนที่โดยตรง, กดปุ่ม{' '}
-                      <span className="inline-flex items-center gap-0.5 rounded border border-emerald-500/30 bg-black/40 px-1.5 py-0.5 text-[11px] text-emerald-300">
-                        <Crosshair className="h-3 w-3" /> ปักหมุด
-                      </span>{' '}
-                      แล้วคลิกบนแผนที่ หรือพิมพ์พิกัด <span className="font-mono text-emerald-300">Lat/Lon</span> /{' '}
-                      <span className="font-mono text-emerald-300">MGRS</span> ในแผงควบคุมด้านซ้าย
+                      <strong className="text-slate-100">เพิ่มสถานีแม่ข่าย (Tx) และลูกข่าย (Rx) ได้ไม่จำกัด</strong>{' '}
+                      กดปุ่ม <span className="font-semibold text-emerald-300">+ แม่ข่าย Tx</span>,{' '}
+                      <span className="font-semibold text-amber-300">+ ลูกข่าย Rx</span> หรือ{' '}
+                      <span className="font-semibold text-cyan-300">+ รีเลย์ RLY</span> แล้วคลิกจิ้มลงบนแผนที่
+                      (หรือค้นหาชื่อสถานที่ในช่องค้นหาด้านขวา)
                     </li>
                     <li>
-                      <strong className="text-slate-100">ตั้งค่าวิทยุ สายอากาศ และความถี่</strong>{' '}
-                      เลือก Preset เครื่องวิทยุ (Handheld / Manpack / Mobile / Base), สายอากาศ, ความสูงเสา (AGL) และปรับความถี่ใช้งาน (MHz)
+                      <strong className="text-slate-100">ปรับตั้งค่าเฉพาะสถานีที่ต้องการ</strong>{' '}
+                      คลิกที่ชื่อสถานีในรายการด้านซ้ายเพื่อขยายแก้ชื่อ พิกัด MGRS เครื่องวิทยุ สายอากาศ และความสูงเสา
+                      หรือลากหมุดบนแผนที่ได้ทันที
                     </li>
                     <li>
-                      <strong className="text-slate-100">ตรวจสอบผลและส่งออกรายงาน</strong>{' '}
-                      ดูค่าสำคัญบนแถบ HUD ด้านบน, กราฟวิเคราะห์ด้านล่าง และกดปุ่มส่งออก{' '}
-                      <span className="font-mono text-emerald-300">CSV</span> หรือ{' '}
-                      <span className="font-mono text-emerald-300">พิมพ์ PDF</span> เพื่อจัดทำเอกสารแผนการสื่อสาร
+                      <strong className="text-slate-100">ดูสรุปโครงข่ายและพิมพ์รายงานพร้อมแผนที่</strong>{' '}
+                      ดูกราฟหน้าตัดภูมิประเทศ / HF 24 ชม. แยกแต่ละลูกข่าย และกด{' '}
+                      <span className="font-mono text-emerald-300">พิมพ์ PDF</span> (มีแผนที่จริง + กราฟครบ) หรือเลือกส่งออก{' '}
+                      <span className="font-mono text-emerald-300">CSV / KML / แชร์ลิงก์</span> ในเมนู <strong>เพิ่มเติม</strong>
                     </li>
                   </ol>
                 </div>

@@ -8,7 +8,6 @@ import {
   Sunset,
   Moon,
   MapPinned,
-  ArrowLeftRight,
   Sparkles,
   PanelLeftClose,
   PanelLeftOpen,
@@ -26,6 +25,11 @@ import {
   Globe,
   FileCode2,
   Loader2,
+  Plus,
+  Network,
+  RotateCcw,
+  MoreHorizontal,
+  Crosshair,
 } from 'lucide-react';
 import presets from './data/presets.json';
 import {
@@ -58,130 +62,135 @@ import PrintReport from './components/PrintReport';
 import { computePrintMapLayout, preloadPrintMapTiles } from './components/PrintMapView';
 import UserGuideModal from './components/UserGuideModal';
 
-function buildStationState(presetStation) {
-  const radio =
-    presets.radios.find((r) => r.id === presetStation.radioId) || presets.radios[0];
+let stationSeq = 1;
+function createStationObject({
+  role = 'rx',
+  name,
+  lat,
+  lon,
+  radioId,
+  antennaId,
+  antHeightM,
+  mode = 'FM',
+}) {
+  const defaultRadioId =
+    radioId ||
+    (role === 'tx' || role === 'relay'
+      ? 'base'
+      : mode === 'AM'
+        ? 'harris_hf'
+        : 'manpack');
+  const radio = presets.radios.find((r) => r.id === defaultRadioId) || presets.radios[0];
+  const defaultAntId =
+    antennaId ||
+    (mode === 'AM'
+      ? 'nvis_inv_v'
+      : role === 'tx' || role === 'relay'
+        ? 'collinear'
+        : radio.defaultAntennaId);
+
   return {
-    name: presetStation.name,
-    lat: presetStation.lat,
-    lon: presetStation.lon,
+    id: `st_${Date.now()}_${stationSeq++}`,
+    role,
+    name: name || (role === 'tx' ? 'สถานีแม่ข่าย (Tx)' : role === 'relay' ? 'สถานีทวนสัญญาณ (RLY)' : 'สถานีลูกข่าย (Rx)'),
+    lat: Number(lat.toFixed(6)),
+    lon: Number(lon.toFixed(6)),
     radioId: radio.id,
-    antennaId: presetStation.antennaId || radio.defaultAntennaId,
+    antennaId: defaultAntId,
     powerW: radio.powerW,
     rxSensitivityDbm: radio.rxSensitivityDbm,
     cableLossDb: radio.cableLossDb,
-    antHeightM: presetStation.antHeightM ?? radio.defaultAntHeightM,
+    antHeightM: antHeightM ?? radio.defaultAntHeightM,
   };
 }
 
+function makePairKey(a, b, simulated) {
+  return `${a.lat.toFixed(4)},${a.lon.toFixed(4)}->${b.lat.toFixed(4)},${b.lon.toFixed(4)}|${simulated ? 'sim' : 'live'}`;
+}
+
 function getInitialBootState() {
+  // Load shared plan ONLY if URL parameters are present; otherwise start completely clean!
   const shared = typeof window !== 'undefined' ? parseShareUrl(window.location.search) : null;
   if (shared) {
-    const relayObj = shared.relay
-      ? buildStationState(shared.relay)
-      : buildStationState({
-          name: 'สถานีทวนสัญญาณ (Relay)',
-          lat: Number(((shared.tx.lat + shared.rx.lat) / 2).toFixed(5)),
-          lon: Number(((shared.tx.lon + shared.rx.lon) / 2).toFixed(5)),
-          radioId: 'base',
-          antennaId: 'collinear',
-          antHeightM: 20,
-        });
     return {
-      scenarioId: '',
       mode: shared.mode,
       freqMHz: shared.freqMHz,
       timeSlot: shared.timeSlot,
       solarActivity: shared.solarActivity,
       clutterId: shared.clutterId,
-      tx: buildStationState(shared.tx),
-      rx: buildStationState(shared.rx),
-      relayEnabled: shared.relayEnabled,
-      relay: relayObj,
+      stations: shared.stations.map((s) =>
+        createStationObject({ ...s, mode: shared.mode })
+      ),
     };
   }
 
-  const sc = presets.thailandScenarios[0];
   return {
-    scenarioId: sc.id,
-    mode: sc.mode,
-    freqMHz: sc.freqMHz,
-    timeSlot: sc.timeSlot || 'day',
+    mode: 'FM',
+    freqMHz: 145.0,
+    timeSlot: 'day',
     solarActivity: 'medium',
     clutterId: 'open',
-    tx: buildStationState(sc.tx),
-    rx: buildStationState(sc.rx),
-    relayEnabled: Boolean(sc.relayEnabled),
-    relay: buildStationState(
-      sc.relay || {
-        name: 'สถานีทวนสัญญาณ (Relay)',
-        lat: Number(((sc.tx.lat + sc.rx.lat) / 2).toFixed(5)),
-        lon: Number(((sc.tx.lon + sc.rx.lon) / 2).toFixed(5)),
-        radioId: 'base',
-        antennaId: 'collinear',
-        antHeightM: 20,
-      }
-    ),
+    stations: [],
   };
 }
 
 export default function App() {
   const boot = useMemo(() => getInitialBootState(), []);
 
-  const [mode, setMode] = useState(boot.mode); // 'FM' | 'AM'
+  const [mode, setMode] = useState(boot.mode);
   const [freqMHz, setFreqMHz] = useState(boot.freqMHz);
   const [timeSlot, setTimeSlot] = useState(boot.timeSlot);
   const [solarActivity, setSolarActivity] = useState(boot.solarActivity);
   const [clutterId, setClutterId] = useState(boot.clutterId);
-  const [activeScenarioId, setActiveScenarioId] = useState(boot.scenarioId);
 
-  const [tx, setTx] = useState(boot.tx);
-  const [rx, setRx] = useState(boot.rx);
-  const [relayEnabled, setRelayEnabled] = useState(boot.relayEnabled);
-  const [relay, setRelay] = useState(boot.relay);
+  // Dynamic User-Added Stations List (Starts Empty!)
+  const [stations, setStations] = useState(boot.stations);
+  const [expandedStationId, setExpandedStationId] = useState(null);
+  const [activeRxId, setActiveRxId] = useState(
+    () => boot.stations.find((s) => s.role === 'rx')?.id || null
+  );
   const [activeRelayLeg, setActiveRelayLeg] = useState('leg1'); // 'leg1' | 'leg2'
 
-  const [elevCoords, setElevCoords] = useState({
-    txLat: boot.tx.lat,
-    txLon: boot.tx.lon,
-    rxLat: boot.rx.lat,
-    rxLon: boot.rx.lon,
-    relayLat: boot.relay.lat,
-    relayLon: boot.relay.lon,
-    relayEnabled: boot.relayEnabled,
-  });
+  // Map Placement Action: null | { type: 'add', role } | { type: 'move', stationId }
+  const [mapAction, setMapAction] = useState(null);
 
-  const [pickMode, setPickMode] = useState(null); // null | 'tx' | 'rx' | 'relay'
+  // Elevation Cache per coordinate pair
   const [forceSimulated, setForceSimulated] = useState(false);
-
-  // Elevation state: direct & 2-leg relay
-  const [elevationData, setElevationData] = useState(null);
-  const [leg1Elevation, setLeg1Elevation] = useState(null);
-  const [leg2Elevation, setLeg2Elevation] = useState(null);
+  const [elevationCache, setElevationCache] = useState({});
   const [isLoadingElevation, setIsLoadingElevation] = useState(false);
+  const inFlightKeysRef = useRef(new Set());
 
-  // Real-time NOAA Space Weather for AM mode
+  // NOAA Live Space Weather
   const [spaceWeather, setSpaceWeather] = useState(null);
   const [useLiveSpaceWeather, setUseLiveSpaceWeather] = useState(true);
 
-  // Saved Plans, Map Base Layer & Share/Print state
+  // Saved Plans, Map Style, Menus & Modals
   const [savedPlans, setSavedPlans] = useState(() => loadSavedPlans());
   const [shareCopied, setShareCopied] = useState(false);
   const [baseLayerKey, setBaseLayerKey] = useState('osm_tactical');
   const [isPreparingPdf, setIsPreparingPdf] = useState(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef(null);
 
-  // Floating HUD Panel States
-  const [isControlOpen, setIsControlOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
-  );
+  // HUD Panel Collapse States
+  const [isControlOpen, setIsControlOpen] = useState(true);
   const [isHudStatsCollapsed, setIsHudStatsCollapsed] = useState(false);
   const [isBottomOpen, setIsBottomOpen] = useState(true);
-  const [bottomTab, setBottomTab] = useState('chart'); // 'chart' | 'budget'
+  const [bottomTab, setBottomTab] = useState('chart'); // 'chart' | 'budget' | 'net'
   const [isGuideOpen, setIsGuideOpen] = useState(false);
 
-  const fetchIdRef = useRef(0);
+  // Close More Menu on outside click
+  useEffect(() => {
+    const onDocClick = (e) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target)) {
+        setIsMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
 
-  // Fetch NOAA Live Space Weather once on startup
+  // Fetch NOAA Live Space Weather once
   useEffect(() => {
     let alive = true;
     fetchNoaaSpaceWeather().then((data) => {
@@ -192,403 +201,430 @@ export default function App() {
     };
   }, []);
 
-  // Resolve presets
-  const txRadio = useMemo(
-    () => presets.radios.find((r) => r.id === tx.radioId) || presets.radios[0],
-    [tx.radioId]
+  // Derived Roles
+  const txStation = useMemo(() => stations.find((s) => s.role === 'tx') || null, [stations]);
+  const relayStation = useMemo(
+    () => (mode === 'FM' ? stations.find((s) => s.role === 'relay') || null : null),
+    [stations, mode]
   );
-  const rxRadio = useMemo(
-    () => presets.radios.find((r) => r.id === rx.radioId) || presets.radios[0],
-    [rx.radioId]
-  );
-  const relayRadio = useMemo(
-    () => presets.radios.find((r) => r.id === relay.radioId) || presets.radios[0],
-    [relay.radioId]
-  );
-  const txAntenna = useMemo(
-    () => presets.antennas.find((a) => a.id === tx.antennaId) || presets.antennas[0],
-    [tx.antennaId]
-  );
-  const rxAntenna = useMemo(
-    () => presets.antennas.find((a) => a.id === rx.antennaId) || presets.antennas[0],
-    [rx.antennaId]
-  );
-  const relayAntenna = useMemo(
-    () => presets.antennas.find((a) => a.id === relay.antennaId) || presets.antennas[0],
-    [relay.antennaId]
-  );
+  const rxStations = useMemo(() => stations.filter((s) => s.role === 'rx'), [stations]);
+
+  // Keep activeRxId valid
+  useEffect(() => {
+    if (rxStations.length === 0) {
+      if (activeRxId !== null) setActiveRxId(null);
+    } else if (!rxStations.some((r) => r.id === activeRxId)) {
+      setActiveRxId(rxStations[0].id);
+    }
+  }, [rxStations, activeRxId]);
+
   const clutterProfile = useMemo(
     () => presets.clutterProfiles.find((c) => c.id === clutterId) || presets.clutterProfiles[0],
     [clutterId]
   );
 
-  // Geospatial calculations
-  const distanceKm = useMemo(
-    () => haversineDistanceKm(tx.lat, tx.lon, rx.lat, rx.lon),
-    [tx.lat, tx.lon, rx.lat, rx.lon]
-  );
-  const leg1DistKm = useMemo(
-    () => haversineDistanceKm(tx.lat, tx.lon, relay.lat, relay.lon),
-    [tx.lat, tx.lon, relay.lat, relay.lon]
-  );
-  const leg2DistKm = useMemo(
-    () => haversineDistanceKm(relay.lat, relay.lon, rx.lat, rx.lon),
-    [relay.lat, relay.lon, rx.lat, rx.lon]
-  );
-  const bearing = useMemo(
-    () => calculateBearing(tx.lat, tx.lon, rx.lat, rx.lon),
-    [tx.lat, tx.lon, rx.lat, rx.lon]
-  );
-  const txMgrs = useMemo(() => latLonToMgrs(tx.lat, tx.lon), [tx.lat, tx.lon]);
-  const rxMgrs = useMemo(() => latLonToMgrs(rx.lat, rx.lon), [rx.lat, rx.lon]);
-  const relayMgrs = useMemo(() => latLonToMgrs(relay.lat, relay.lon), [relay.lat, relay.lon]);
+  // MGRS map for all stations
+  const stationMgrsMap = useMemo(() => {
+    const m = {};
+    for (const st of stations) {
+      m[st.id] = latLonToMgrs(st.lat, st.lon);
+    }
+    return m;
+  }, [stations]);
 
-  // Fetch Elevation Profiles (direct or 2-leg relay)
-  const loadElevation = useCallback(async (coords, simulatedFlag) => {
-    const reqId = ++fetchIdRef.current;
+  // Identify required elevation coordinate pairs for all links
+  const requiredPairs = useMemo(() => {
+    if (!txStation || rxStations.length === 0) return [];
+    const pairs = [];
+    const seen = new Set();
+
+    const addPair = (a, b) => {
+      const key = makePairKey(a, b, forceSimulated);
+      if (!seen.has(key)) {
+        seen.add(key);
+        pairs.push({ key, a, b });
+      }
+    };
+
+    if (mode === 'FM' && relayStation) {
+      addPair(txStation, relayStation);
+      for (const rx of rxStations) {
+        addPair(relayStation, rx);
+      }
+    } else {
+      for (const rx of rxStations) {
+        addPair(txStation, rx);
+      }
+    }
+    return pairs;
+  }, [txStation, relayStation, rxStations, mode, forceSimulated]);
+
+  // Fetch any missing elevation profiles (debounced slightly for smooth dragging)
+  useEffect(() => {
+    if (requiredPairs.length === 0) return;
+
+    const missing = requiredPairs.filter(
+      (p) => !elevationCache[p.key] && !inFlightKeysRef.current.has(p.key)
+    );
+    if (missing.length === 0) return;
+
+    const timer = setTimeout(async () => {
+      setIsLoadingElevation(true);
+      for (const p of missing) inFlightKeysRef.current.add(p.key);
+      try {
+        const results = await Promise.all(
+          missing.map(async (p) => {
+            const data = await fetchElevationProfile(
+              { lat: p.a.lat, lon: p.a.lon },
+              { lat: p.b.lat, lon: p.b.lon },
+              { numPoints: 50, forceSimulated }
+            );
+            return [p.key, data];
+          })
+        );
+        setElevationCache((prev) => {
+          const next = { ...prev };
+          for (const [k, v] of results) next[k] = v;
+          return next;
+        });
+      } finally {
+        for (const p of missing) inFlightKeysRef.current.delete(p.key);
+        setIsLoadingElevation(inFlightKeysRef.current.size > 0);
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [requiredPairs, elevationCache, forceSimulated]);
+
+  const handleForceRefreshElevation = async () => {
+    if (requiredPairs.length === 0) return;
     setIsLoadingElevation(true);
     try {
-      if (coords.relayEnabled) {
-        const [r1, r2] = await Promise.all([
-          fetchElevationProfile(
-            { lat: coords.txLat, lon: coords.txLon },
-            { lat: coords.relayLat, lon: coords.relayLon },
-            { numPoints: 50, forceSimulated: simulatedFlag }
-          ),
-          fetchElevationProfile(
-            { lat: coords.relayLat, lon: coords.relayLon },
-            { lat: coords.rxLat, lon: coords.rxLon },
-            { numPoints: 50, forceSimulated: simulatedFlag }
-          ),
-        ]);
-        if (reqId === fetchIdRef.current) {
-          setLeg1Elevation(r1);
-          setLeg2Elevation(r2);
-          setElevationData(r1);
-        }
-      } else {
-        const result = await fetchElevationProfile(
-          { lat: coords.txLat, lon: coords.txLon },
-          { lat: coords.rxLat, lon: coords.rxLon },
-          { numPoints: 50, forceSimulated: simulatedFlag }
-        );
-        if (reqId === fetchIdRef.current) {
-          setElevationData(result);
-        }
-      }
-    } finally {
-      if (reqId === fetchIdRef.current) {
-        setIsLoadingElevation(false);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    loadElevation(elevCoords, forceSimulated);
-  }, [elevCoords, forceSimulated, loadElevation]);
-
-  // Debounced sync when typing coordinates
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setElevCoords((prev) => {
-        if (
-          prev.txLat === tx.lat &&
-          prev.txLon === tx.lon &&
-          prev.rxLat === rx.lat &&
-          prev.rxLon === rx.lon &&
-          prev.relayLat === relay.lat &&
-          prev.relayLon === relay.lon &&
-          prev.relayEnabled === relayEnabled
-        ) {
-          return prev;
-        }
-        return {
-          txLat: tx.lat,
-          txLon: tx.lon,
-          rxLat: rx.lat,
-          rxLon: rx.lon,
-          relayLat: relay.lat,
-          relayLon: relay.lon,
-          relayEnabled,
-        };
+      const results = await Promise.all(
+        requiredPairs.map(async (p) => {
+          const data = await fetchElevationProfile(
+            { lat: p.a.lat, lon: p.a.lon },
+            { lat: p.b.lat, lon: p.b.lon },
+            { numPoints: 50, forceSimulated }
+          );
+          return [p.key, data];
+        })
+      );
+      setElevationCache((prev) => {
+        const next = { ...prev };
+        for (const [k, v] of results) next[k] = v;
+        return next;
       });
-    }, 550);
-    return () => clearTimeout(timer);
-  }, [tx.lat, tx.lon, rx.lat, rx.lon, relay.lat, relay.lon, relayEnabled]);
-
-  // Direct FM Propagation Analysis
-  const fmResult = useMemo(() => {
-    if (!elevationData?.points) return null;
-    return analyzeFmLink({
-      elevationPoints: elevationData.points,
-      totalDistanceKm: distanceKm,
-      freqMHz: mode === 'FM' ? freqMHz : Math.max(30, freqMHz),
-      txAntHeightM: tx.antHeightM,
-      rxAntHeightM: rx.antHeightM,
-      txPowerW: tx.powerW,
-      txGainDbi: txAntenna.gainDbi,
-      rxGainDbi: rxAntenna.gainDbi,
-      txCableLossDb: tx.cableLossDb,
-      rxCableLossDb: rx.cableLossDb,
-      rxSensitivityDbm: rx.rxSensitivityDbm,
-      clutterLossDb: clutterProfile.lossDb,
-    });
-  }, [
-    elevationData,
-    distanceKm,
-    mode,
-    freqMHz,
-    tx.antHeightM,
-    rx.antHeightM,
-    tx.powerW,
-    txAntenna.gainDbi,
-    rxAntenna.gainDbi,
-    tx.cableLossDb,
-    rx.cableLossDb,
-    rx.rxSensitivityDbm,
-    clutterProfile.lossDb,
-  ]);
-
-  // 2-Leg FM Relay Analysis
-  const relaySummary = useMemo(() => {
-    if (!relayEnabled || mode !== 'FM' || !leg1Elevation?.points || !leg2Elevation?.points) {
-      return null;
+    } finally {
+      setIsLoadingElevation(false);
     }
+  };
 
-    const leg1 = analyzeFmLink({
-      elevationPoints: leg1Elevation.points,
-      totalDistanceKm: leg1DistKm,
-      freqMHz,
-      txAntHeightM: tx.antHeightM,
-      rxAntHeightM: relay.antHeightM,
-      txPowerW: tx.powerW,
-      txGainDbi: txAntenna.gainDbi,
-      rxGainDbi: relayAntenna.gainDbi,
-      txCableLossDb: tx.cableLossDb,
-      rxCableLossDb: relay.cableLossDb,
-      rxSensitivityDbm: relay.rxSensitivityDbm,
-      clutterLossDb: clutterProfile.lossDb,
+  // Compute RF Analysis for EVERY Tx -> Rx link in the network
+  const netLinks = useMemo(() => {
+    if (!txStation || rxStations.length === 0) return [];
+
+    const txAnt = presets.antennas.find((a) => a.id === txStation.antennaId) || presets.antennas[0];
+    const rlyAnt = relayStation
+      ? presets.antennas.find((a) => a.id === relayStation.antennaId) || presets.antennas[0]
+      : null;
+
+    return rxStations.map((rx) => {
+      const rxAnt = presets.antennas.find((a) => a.id === rx.antennaId) || presets.antennas[0];
+      const distanceKm = haversineDistanceKm(txStation.lat, txStation.lon, rx.lat, rx.lon);
+      const bearing = calculateBearing(txStation.lat, txStation.lon, rx.lat, rx.lon);
+
+      const directKey = makePairKey(txStation, rx, forceSimulated);
+      const directElev = elevationCache[directKey] || null;
+
+      const fmResult = directElev?.points
+        ? analyzeFmLink({
+            elevationPoints: directElev.points,
+            totalDistanceKm: distanceKm,
+            freqMHz: mode === 'FM' ? freqMHz : Math.max(30, freqMHz),
+            txAntHeightM: txStation.antHeightM,
+            rxAntHeightM: rx.antHeightM,
+            txPowerW: txStation.powerW,
+            txGainDbi: txAnt.gainDbi,
+            rxGainDbi: rxAnt.gainDbi,
+            txCableLossDb: txStation.cableLossDb,
+            rxCableLossDb: rx.cableLossDb,
+            rxSensitivityDbm: rx.rxSensitivityDbm,
+            clutterLossDb: clutterProfile.lossDb,
+          })
+        : null;
+
+      let relaySummary = null;
+      let leg1Elev = null;
+      let leg2Elev = null;
+
+      if (mode === 'FM' && relayStation && rlyAnt) {
+        const k1 = makePairKey(txStation, relayStation, forceSimulated);
+        const k2 = makePairKey(relayStation, rx, forceSimulated);
+        leg1Elev = elevationCache[k1] || null;
+        leg2Elev = elevationCache[k2] || null;
+
+        if (leg1Elev?.points && leg2Elev?.points) {
+          const leg1DistKm = haversineDistanceKm(
+            txStation.lat,
+            txStation.lon,
+            relayStation.lat,
+            relayStation.lon
+          );
+          const leg2DistKm = haversineDistanceKm(
+            relayStation.lat,
+            relayStation.lon,
+            rx.lat,
+            rx.lon
+          );
+
+          const leg1 = analyzeFmLink({
+            elevationPoints: leg1Elev.points,
+            totalDistanceKm: leg1DistKm,
+            freqMHz,
+            txAntHeightM: txStation.antHeightM,
+            rxAntHeightM: relayStation.antHeightM,
+            txPowerW: txStation.powerW,
+            txGainDbi: txAnt.gainDbi,
+            rxGainDbi: rlyAnt.gainDbi,
+            txCableLossDb: txStation.cableLossDb,
+            rxCableLossDb: relayStation.cableLossDb,
+            rxSensitivityDbm: relayStation.rxSensitivityDbm,
+            clutterLossDb: clutterProfile.lossDb,
+          });
+
+          const leg2 = analyzeFmLink({
+            elevationPoints: leg2Elev.points,
+            totalDistanceKm: leg2DistKm,
+            freqMHz,
+            txAntHeightM: relayStation.antHeightM,
+            rxAntHeightM: rx.antHeightM,
+            txPowerW: relayStation.powerW,
+            txGainDbi: rlyAnt.gainDbi,
+            rxGainDbi: rxAnt.gainDbi,
+            txCableLossDb: relayStation.cableLossDb,
+            rxCableLossDb: rx.cableLossDb,
+            rxSensitivityDbm: rx.rxSensitivityDbm,
+            clutterLossDb: clutterProfile.lossDb,
+          });
+
+          const codes = [leg1?.statusCode, leg2?.statusCode];
+          let statusCode = 'clear';
+          let status = 'ติดต่อได้ผ่านรีเลย์';
+          let statusReason = `ทั้งสองช่วงเชื่อมโยงผ่าน ${relayStation.name} ปลอดโปร่ง`;
+          let recommendation = 'จุดตั้งสถานีทวนสัญญาณเหมาะสม สามารถถ่ายทอดสัญญาณได้ชัดเจน';
+
+          if (codes.includes('blocked')) {
+            statusCode = 'blocked';
+            status = 'ติดภูเขา (รีเลย์)';
+            statusReason = `พบภูเขาบดบังใน ${
+              [
+                leg1?.statusCode === 'blocked' ? 'ช่วง 1 (Tx→RLY)' : null,
+                leg2?.statusCode === 'blocked' ? 'ช่วง 2 (RLY→Rx)' : null,
+              ]
+                .filter(Boolean)
+                .join(' และ ')
+            }`;
+            recommendation = 'ลากหมุด RLY (สีฟ้า) ขึ้นยอดเขาที่สูงกว่าหรือเพิ่มความสูงเสา Relay';
+          } else if (codes.includes('weak')) {
+            statusCode = 'weak';
+            status = 'สัญญาณอ่อน (รีเลย์)';
+            statusReason = `ช่วง 1: ${leg1?.status} (${leg1?.rxPowerDbm?.toFixed(1)} dBm) • ช่วง 2: ${leg2?.status} (${leg2?.rxPowerDbm?.toFixed(1)} dBm)`;
+            recommendation = 'แนะนำเพิ่มความสูงเสาหรือเปลี่ยนสายอากาศเกนสูง (Collinear/Yagi)';
+          }
+
+          relaySummary = {
+            leg1,
+            leg2,
+            leg1DistKm,
+            leg2DistKm,
+            totalDistKm: leg1DistKm + leg2DistKm,
+            status,
+            statusCode,
+            statusReason,
+            recommendation,
+          };
+        }
+      }
+
+      const amResult = analyzeAmLink({
+        distanceKm,
+        txLat: txStation.lat,
+        rxLat: rx.lat,
+        freqMHz: mode === 'AM' ? Math.max(2, Math.min(30, freqMHz)) : 7.1,
+        timeSlot,
+        solarActivity,
+        liveSpaceWeather: spaceWeather,
+        useLiveSpaceWeather,
+        txPowerW: txStation.powerW,
+        txAntenna: txAnt,
+        rxAntenna: rxAnt,
+        txCableLossDb: txStation.cableLossDb,
+        rxCableLossDb: rx.cableLossDb,
+      });
+
+      return {
+        tx: txStation,
+        rx,
+        txAnt,
+        rxAnt,
+        rlyAnt,
+        distanceKm,
+        bearing,
+        directElev,
+        leg1Elev,
+        leg2Elev,
+        fmResult,
+        relaySummary,
+        amResult,
+      };
     });
-
-    const leg2 = analyzeFmLink({
-      elevationPoints: leg2Elevation.points,
-      totalDistanceKm: leg2DistKm,
-      freqMHz,
-      txAntHeightM: relay.antHeightM,
-      rxAntHeightM: rx.antHeightM,
-      txPowerW: relay.powerW,
-      txGainDbi: relayAntenna.gainDbi,
-      rxGainDbi: rxAntenna.gainDbi,
-      txCableLossDb: relay.cableLossDb,
-      rxCableLossDb: rx.cableLossDb,
-      rxSensitivityDbm: rx.rxSensitivityDbm,
-      clutterLossDb: clutterProfile.lossDb,
-    });
-
-    const codes = [leg1?.statusCode, leg2?.statusCode];
-    let statusCode = 'clear';
-    let status = 'ติดต่อได้ผ่านรีเลย์';
-    let statusReason = `ทั้งสองช่วงเชื่อมโยงผ่าน ${relay.name} ปลอดโปร่ง (ช่วง 1: ${leg1DistKm.toFixed(1)} กม., ช่วง 2: ${leg2DistKm.toFixed(1)} กม.)`;
-    let recommendation = 'จุดตั้งสถานีทวนสัญญาณเหมาะสม สามารถถ่ายทอดสัญญาณข้ามแนวภูเขาได้ชัดเจน';
-
-    if (codes.includes('blocked')) {
-      statusCode = 'blocked';
-      status = 'ติดภูเขา (บางช่วง)';
-      const blockedLegs = [
-        leg1?.statusCode === 'blocked' ? 'ช่วงที่ 1 (Tx→RLY)' : null,
-        leg2?.statusCode === 'blocked' ? 'ช่วงที่ 2 (RLY→Rx)' : null,
-      ]
-        .filter(Boolean)
-        .join(' และ ');
-      statusReason = `พบภูเขาบดบังใน${blockedLegs}`;
-      recommendation = 'ลองลากหมุด RLY (สีฟ้า) บนแผนที่ขึ้นสู่ยอดเขาที่สูงกว่าหรือเพิ่มความสูงเสา Relay';
-    } else if (codes.includes('weak')) {
-      statusCode = 'weak';
-      status = 'สัญญาณอ่อน (รีเลย์)';
-      statusReason = `ช่วง 1: ${leg1?.status} (${leg1?.rxPowerDbm?.toFixed(1)} dBm) • ช่วง 2: ${leg2?.status} (${leg2?.rxPowerDbm?.toFixed(1)} dBm)`;
-      recommendation = 'แนะนำเพิ่มความสูงเสา Relay หรือเปลี่ยนสายอากาศเป็น Collinear/Yagi เพื่อเพิ่ม Fade Margin';
-    }
-
-    return {
-      leg1,
-      leg2,
-      leg1DistKm,
-      leg2DistKm,
-      totalDistKm: leg1DistKm + leg2DistKm,
-      status,
-      statusCode,
-      statusReason,
-      recommendation,
-    };
   }, [
-    relayEnabled,
+    txStation,
+    relayStation,
+    rxStations,
+    elevationCache,
+    forceSimulated,
     mode,
-    leg1Elevation,
-    leg2Elevation,
-    leg1DistKm,
-    leg2DistKm,
     freqMHz,
-    tx,
-    rx,
-    relay,
-    txAntenna,
-    rxAntenna,
-    relayAntenna,
     clutterProfile.lossDb,
-  ]);
-
-  // AM Propagation Analysis (with NOAA Live Space Weather support)
-  const amResult = useMemo(() => {
-    const hfFreq = mode === 'AM' ? Math.max(2, Math.min(30, freqMHz)) : 7.1;
-    return analyzeAmLink({
-      distanceKm,
-      txLat: tx.lat,
-      rxLat: rx.lat,
-      freqMHz: hfFreq,
-      timeSlot,
-      solarActivity,
-      liveSpaceWeather: spaceWeather,
-      useLiveSpaceWeather,
-      txPowerW: tx.powerW,
-      txAntenna,
-      rxAntenna,
-      txCableLossDb: tx.cableLossDb,
-      rxCableLossDb: rx.cableLossDb,
-    });
-  }, [
-    distanceKm,
-    tx.lat,
-    rx.lat,
-    mode,
-    freqMHz,
     timeSlot,
     solarActivity,
     spaceWeather,
     useLiveSpaceWeather,
-    tx.powerW,
-    txAntenna,
-    rxAntenna,
-    tx.cableLossDb,
-    rx.cableLossDb,
   ]);
 
-  // Handlers
+  const activeLink = useMemo(
+    () => netLinks.find((l) => l.rx.id === activeRxId) || netLinks[0] || null,
+    [netLinks, activeRxId]
+  );
+
+  // Helper to add a station cleanly (enforcing 1 primary Tx and max 1 Relay)
+  const addStationAt = useCallback(
+    (role, lat, lon, customName = null) => {
+      setStations((prev) => {
+        const nextList = prev.map((s) => {
+          if (role === 'tx' && s.role === 'tx') return { ...s, role: 'rx' };
+          if (role === 'relay' && s.role === 'relay') return { ...s, role: 'rx' };
+          return s;
+        });
+
+        const rxNum = nextList.filter((s) => s.role === 'rx').length + 1;
+        const autoName =
+          customName ||
+          (role === 'tx'
+            ? 'สถานีแม่ข่าย (Tx)'
+            : role === 'relay'
+              ? 'สถานีทวนสัญญาณ (RLY)'
+              : `สถานีลูกข่าย ${rxNum}`);
+
+        const created = createStationObject({
+          role,
+          name: autoName,
+          lat,
+          lon,
+          mode,
+        });
+
+        setExpandedStationId(created.id);
+        if (role === 'rx') setActiveRxId(created.id);
+        return [...nextList, created];
+      });
+    },
+    [mode]
+  );
+
+  const handleMapPlaceAction = useCallback(
+    (action, lat, lon) => {
+      if (action.type === 'add') {
+        addStationAt(action.role, lat, lon);
+      } else if (action.type === 'move') {
+        setStations((prev) =>
+          prev.map((s) => (s.id === action.stationId ? { ...s, lat, lon } : s))
+        );
+      }
+      setMapAction(null);
+    },
+    [addStationAt]
+  );
+
+  const handleAddStationFromSearch = (role, item) => {
+    addStationAt(role, item.lat, item.lon, item.name);
+  };
+
+  const handleDragStation = useCallback((stationId, lat, lon) => {
+    setStations((prev) => prev.map((s) => (s.id === stationId ? { ...s, lat, lon } : s)));
+  }, []);
+
+  const handleDragStationEnd = useCallback((stationId, lat, lon) => {
+    setStations((prev) => prev.map((s) => (s.id === stationId ? { ...s, lat, lon } : s)));
+  }, []);
+
+  const handleSelectStationOnMap = useCallback((stationId) => {
+    setExpandedStationId(stationId);
+    setStations((prev) => {
+      const target = prev.find((s) => s.id === stationId);
+      if (target?.role === 'rx') setActiveRxId(stationId);
+      return prev;
+    });
+  }, []);
+
+  const handleUpdateStation = (updated) => {
+    setStations((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+  };
+
+  const handleChangeStationRole = (stationId, newRole) => {
+    setStations((prev) =>
+      prev.map((s) => {
+        if (s.id === stationId) return { ...s, role: newRole };
+        if (newRole === 'tx' && s.role === 'tx') return { ...s, role: 'rx' };
+        if (newRole === 'relay' && s.role === 'relay') return { ...s, role: 'rx' };
+        return s;
+      })
+    );
+    if (newRole === 'rx') setActiveRxId(stationId);
+  };
+
+  const handleDeleteStation = (stationId) => {
+    setStations((prev) => prev.filter((s) => s.id !== stationId));
+    if (expandedStationId === stationId) setExpandedStationId(null);
+  };
+
+  const handleClearAll = () => {
+    setStations([]);
+    setExpandedStationId(null);
+    setActiveRxId(null);
+    setMapAction(null);
+    setIsMoreMenuOpen(false);
+  };
+
+  const handleLoadScenario = (scenarioId) => {
+    const sc = presets.thailandScenarios.find((s) => s.id === scenarioId);
+    if (!sc) return;
+    setMode(sc.mode);
+    setFreqMHz(sc.freqMHz);
+    if (sc.timeSlot) setTimeSlot(sc.timeSlot);
+    const list = [
+      createStationObject({ ...sc.tx, role: 'tx', mode: sc.mode }),
+    ];
+    if (sc.relayEnabled && sc.relay) {
+      list.push(createStationObject({ ...sc.relay, role: 'relay', mode: sc.mode }));
+    }
+    const rxObj = createStationObject({ ...sc.rx, role: 'rx', mode: sc.mode });
+    list.push(rxObj);
+    setStations(list);
+    setActiveRxId(rxObj.id);
+    setExpandedStationId(null);
+    setIsMoreMenuOpen(false);
+  };
+
   const handleSwitchMode = (nextMode) => {
     if (nextMode === mode) return;
     setMode(nextMode);
-    setActiveScenarioId('');
     if (nextMode === 'FM') {
       if (freqMHz < 30 || freqMHz > 3000) setFreqMHz(145.0);
     } else {
       if (freqMHz < 2 || freqMHz > 30) setFreqMHz(7.1);
-    }
-  };
-
-  const handleToggleRelay = () => {
-    setRelayEnabled((prev) => {
-      const next = !prev;
-      if (next) {
-        // Place relay at obstruction peak if obstructed, else midpoint
-        const targetLat = fmResult?.isLosBlocked && fmResult.worstPoint
-          ? fmResult.worstPoint.lat
-          : Number(((tx.lat + rx.lat) / 2).toFixed(5));
-        const targetLon = fmResult?.isLosBlocked && fmResult.worstPoint
-          ? fmResult.worstPoint.lon
-          : Number(((tx.lon + rx.lon) / 2).toFixed(5));
-        const nextRelay = { ...relay, lat: targetLat, lon: targetLon };
-        setRelay(nextRelay);
-        setElevCoords((c) => ({
-          ...c,
-          relayLat: targetLat,
-          relayLon: targetLon,
-          relayEnabled: true,
-        }));
-      } else {
-        setElevCoords((c) => ({ ...c, relayEnabled: false }));
-      }
-      return next;
-    });
-  };
-
-  const handleSelectScenario = (scenarioId) => {
-    const scenario = presets.thailandScenarios.find((s) => s.id === scenarioId);
-    if (!scenario) return;
-    setActiveScenarioId(scenario.id);
-    setMode(scenario.mode);
-    setFreqMHz(scenario.freqMHz);
-    if (scenario.timeSlot) setTimeSlot(scenario.timeSlot);
-    const nextTx = buildStationState(scenario.tx);
-    const nextRx = buildStationState(scenario.rx);
-    const nextRelayEnabled = Boolean(scenario.relayEnabled && scenario.relay);
-    const nextRelay = scenario.relay
-      ? buildStationState(scenario.relay)
-      : {
-          ...relay,
-          lat: Number(((nextTx.lat + nextRx.lat) / 2).toFixed(5)),
-          lon: Number(((nextTx.lon + nextRx.lon) / 2).toFixed(5)),
-        };
-
-    setTx(nextTx);
-    setRx(nextRx);
-    setRelayEnabled(nextRelayEnabled);
-    setRelay(nextRelay);
-    setElevCoords({
-      txLat: nextTx.lat,
-      txLon: nextTx.lon,
-      rxLat: nextRx.lat,
-      rxLon: nextRx.lon,
-      relayLat: nextRelay.lat,
-      relayLon: nextRelay.lon,
-      relayEnabled: nextRelayEnabled,
-    });
-  };
-
-  const handleSwapStations = () => {
-    const oldTx = { ...tx };
-    const oldRx = { ...rx };
-    setTx(oldRx);
-    setRx(oldTx);
-    setElevCoords((c) => ({
-      ...c,
-      txLat: oldRx.lat,
-      txLon: oldRx.lon,
-      rxLat: oldTx.lat,
-      rxLon: oldTx.lon,
-    }));
-  };
-
-  const handleMoveStation = useCallback((role, lat, lon) => {
-    setActiveScenarioId('');
-    if (role === 'tx') setTx((prev) => ({ ...prev, lat, lon }));
-    else if (role === 'relay') setRelay((prev) => ({ ...prev, lat, lon }));
-    else setRx((prev) => ({ ...prev, lat, lon }));
-  }, []);
-
-  const handleMoveStationEnd = useCallback((role, lat, lon) => {
-    setActiveScenarioId('');
-    if (role === 'tx') {
-      setTx((prev) => ({ ...prev, lat, lon }));
-      setElevCoords((prev) => ({ ...prev, txLat: lat, txLon: lon }));
-    } else if (role === 'relay') {
-      setRelay((prev) => ({ ...prev, lat, lon }));
-      setElevCoords((prev) => ({ ...prev, relayLat: lat, relayLon: lon }));
-    } else {
-      setRx((prev) => ({ ...prev, lat, lon }));
-      setElevCoords((prev) => ({ ...prev, rxLat: lat, rxLon: lon }));
-    }
-  }, []);
-
-  const handlePlaceSearchSelect = (role, item) => {
-    setActiveScenarioId('');
-    if (role === 'tx') {
-      setTx((prev) => ({ ...prev, name: item.name, lat: item.lat, lon: item.lon }));
-      setElevCoords((prev) => ({ ...prev, txLat: item.lat, txLon: item.lon }));
-    } else if (role === 'relay') {
-      setRelay((prev) => ({ ...prev, name: `Relay ${item.name}`, lat: item.lat, lon: item.lon }));
-      setElevCoords((prev) => ({ ...prev, relayLat: item.lat, relayLon: item.lon }));
-    } else {
-      setRx((prev) => ({ ...prev, name: item.name, lat: item.lat, lon: item.lon }));
-      setElevCoords((prev) => ({ ...prev, rxLat: item.lat, rxLon: item.lon }));
     }
   };
 
@@ -599,10 +635,7 @@ export default function App() {
       timeSlot,
       solarActivity,
       clutterId,
-      tx,
-      rx,
-      relayEnabled,
-      relay,
+      stations,
     });
     try {
       await navigator.clipboard.writeText(url);
@@ -611,10 +644,14 @@ export default function App() {
     } catch {
       window.prompt('คัดลอกลิงก์แผนการสื่อสาร:', url);
     }
+    setIsMoreMenuOpen(false);
   };
 
   const handleSaveCurrentPlan = () => {
-    const title = `${mode} ${freqMHz.toFixed(1)}MHz: ${tx.name.slice(0, 14)} → ${rx.name.slice(0, 14)}`;
+    if (stations.length === 0) return;
+    const title = `${mode} ${freqMHz.toFixed(1)}MHz (${stations.length} สถานี: ${
+      txStation?.name?.slice(0, 14) || stations[0].name.slice(0, 14)
+    })`;
     const updated = savePlanToStorage({
       title,
       mode,
@@ -622,75 +659,51 @@ export default function App() {
       timeSlot,
       solarActivity,
       clutterId,
-      tx,
-      rx,
-      relayEnabled,
-      relay,
+      stations,
     });
     setSavedPlans(updated);
   };
 
   const handleLoadSavedPlan = (plan) => {
-    setActiveScenarioId('');
     setMode(plan.mode);
     setFreqMHz(plan.freqMHz);
     setTimeSlot(plan.timeSlot || 'day');
     setSolarActivity(plan.solarActivity || 'medium');
     setClutterId(plan.clutterId || 'open');
-    setTx(plan.tx);
-    setRx(plan.rx);
-    setRelayEnabled(Boolean(plan.relayEnabled));
-    if (plan.relay) setRelay(plan.relay);
-    setElevCoords({
-      txLat: plan.tx.lat,
-      txLon: plan.tx.lon,
-      rxLat: plan.rx.lat,
-      rxLon: plan.rx.lon,
-      relayLat: plan.relay?.lat ?? relay.lat,
-      relayLon: plan.relay?.lon ?? relay.lon,
-      relayEnabled: Boolean(plan.relayEnabled),
-    });
+    const restored = Array.isArray(plan.stations) ? plan.stations : [];
+    setStations(restored);
+    setExpandedStationId(null);
+    const firstRx = restored.find((s) => s.role === 'rx');
+    setActiveRxId(firstRx?.id || null);
   };
 
   const handleExportCsv = () => {
     exportCommPlanCsv({
       mode,
       freqMHz,
-      tx,
-      rx,
-      relay,
-      relayEnabled,
-      txMgrs,
-      rxMgrs,
-      relayMgrs,
-      txRadio,
-      rxRadio,
-      txAntenna,
-      rxAntenna,
-      distanceKm,
-      bearing,
-      fmResult,
-      relaySummary,
+      stations,
+      stationMgrsMap,
+      radios: presets.radios,
+      antennas: presets.antennas,
+      netLinks,
+      activeLink,
       clutterProfile,
-      amResult,
     });
+    setIsMoreMenuOpen(false);
   };
 
   const handleExportKml = () => {
     exportCommPlanKml({
       mode,
       freqMHz,
-      tx,
-      rx,
-      relay,
-      relayEnabled,
-      txMgrs,
-      rxMgrs,
-      relayMgrs,
-      distanceKm,
-      bearing,
-      amResult,
+      stations,
+      txStation,
+      relayStation,
+      rxStations,
+      stationMgrsMap,
+      amResult: activeLink?.amResult,
     });
+    setIsMoreMenuOpen(false);
   };
 
   const printTileStyle = baseLayerKey === 'topo_tactical' ? 'topo' : 'osm';
@@ -699,81 +712,88 @@ export default function App() {
     setIsPreparingPdf(true);
     try {
       const layout = computePrintMapLayout({
-        tx,
-        rx,
-        relay,
-        relayEnabled,
+        stations,
         mode,
-        amResult,
+        activeAmResult: activeLink?.amResult,
         tileStyle: printTileStyle,
       });
       await preloadPrintMapTiles(layout, 2600);
     } finally {
       setIsPreparingPdf(false);
-      // Allow React to settle before opening print dialog
       requestAnimationFrame(() => window.print());
     }
   };
+
+  // Next smart station action button in Top Bar
+  const nextQuickAddRole = !txStation ? 'tx' : 'rx';
+  const nextQuickAddLabel = !txStation ? '+ ปักหมุดแม่ข่าย (Tx)' : '+ เพิ่มลูกข่าย (Rx)';
 
   const freqPresets = mode === 'FM' ? presets.fmFrequencyPresets : presets.amFrequencyPresets;
   const minFreq = mode === 'FM' ? 30 : 2;
   const maxFreq = mode === 'FM' ? 3000 : 30;
   const freqStep = mode === 'FM' ? 0.25 : 0.05;
 
-  const isRelayMode = mode === 'FM' && relayEnabled && relaySummary;
-  const displayedFmResult = isRelayMode
+  const isRelayActive = Boolean(mode === 'FM' && relayStation && activeLink?.relaySummary);
+  const displayedFmResult = isRelayActive
     ? activeRelayLeg === 'leg1'
-      ? relaySummary.leg1
-      : relaySummary.leg2
-    : fmResult;
-  const displayedElevationMeta = isRelayMode
+      ? activeLink.relaySummary.leg1
+      : activeLink.relaySummary.leg2
+    : activeLink?.fmResult || null;
+  const displayedElevMeta = isRelayActive
     ? activeRelayLeg === 'leg1'
-      ? leg1Elevation
-      : leg2Elevation
-    : elevationData;
+      ? activeLink.leg1Elev
+      : activeLink.leg2Elev
+    : activeLink?.directElev || null;
 
-  const activeResult = mode === 'FM' ? (isRelayMode ? relaySummary : fmResult) : amResult;
+  const activeStatusObj = activeLink
+    ? mode === 'FM'
+      ? activeLink.relaySummary || activeLink.fmResult
+      : activeLink.amResult
+    : null;
+
   const statusBadgeColor =
-    activeResult?.statusCode === 'blocked'
+    activeStatusObj?.statusCode === 'blocked'
       ? 'border-red-500/50 bg-red-950/50 text-red-400'
-      : activeResult?.statusCode === 'weak'
+      : activeStatusObj?.statusCode === 'weak'
         ? 'border-amber-400/50 bg-amber-950/50 text-amber-400'
         : 'border-emerald-400/50 bg-emerald-950/50 text-emerald-400';
+
+  // Build ordered badge labels for station cards
+  let rxBadgeCounter = 0;
 
   return (
     <>
       <div className="no-print relative h-screen w-screen overflow-hidden bg-[#050a07] text-slate-100">
-        {/* Layer 0: 100% Full-Screen Tactical Map */}
+        {/* Layer 0: 100% Full-Screen Clean Thailand Map */}
         <TacticalMap
-          tx={tx}
-          rx={rx}
-          relay={relay}
-          relayEnabled={relayEnabled}
+          stations={stations}
+          txStation={txStation}
+          relayStation={relayStation}
+          netLinks={netLinks}
+          activeRxId={activeRxId}
+          activeLink={activeLink}
           mode={mode}
-          distanceKm={distanceKm}
-          bearing={bearing}
-          fmResult={fmResult}
-          relaySummary={relaySummary}
-          amResult={amResult}
           landmarks={presets.thailandLandmarks}
-          pickMode={pickMode}
+          mapAction={mapAction}
           baseLayerKey={baseLayerKey}
           onChangeBaseLayer={setBaseLayerKey}
-          onMoveStation={handleMoveStation}
-          onMoveStationEnd={handleMoveStationEnd}
-          onClearPickMode={() => setPickMode(null)}
-          onPlaceSearchSelect={handlePlaceSearchSelect}
+          onMapPlaceAction={handleMapPlaceAction}
+          onCancelMapAction={() => setMapAction(null)}
+          onDragStation={handleDragStation}
+          onDragStationEnd={handleDragStationEnd}
+          onSelectStation={handleSelectStationOnMap}
+          onAddStationFromSearch={handleAddStationFromSearch}
         />
 
         {/* Subtle HUD Vignette */}
         <div
           aria-hidden="true"
-          className="hud-scanlines pointer-events-none absolute inset-0 z-[500] shadow-[inset_0_0_90px_rgba(0,0,0,0.55)]"
+          className="hud-scanlines pointer-events-none absolute inset-0 z-[500] shadow-[inset_0_0_90px_rgba(0,0,0,0.52)]"
         />
 
-        {/* RESPONSIVE FULL-SCREEN FLOATING HUD GRID (zero overlap on any screen size) */}
+        {/* RESPONSIVE FULL-SCREEN FLOATING HUD GRID */}
         <div className="pointer-events-none fixed inset-0 z-[1100] flex flex-col gap-2 p-2.5">
-          {/* Row 1: Top Floating Command Header */}
+          {/* Row 1: Ultra-Clean Top Command Header */}
           <header className="pointer-events-none shrink-0">
             <TacticalHudCard className="pointer-events-auto px-3 py-1.5" bracketSize="h-2.5 w-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -783,42 +803,35 @@ export default function App() {
                     type="button"
                     onClick={() => setIsControlOpen((v) => !v)}
                     className="inline-flex items-center gap-1.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-1 text-xs font-semibold text-emerald-400 transition hover:border-emerald-400 hover:bg-emerald-500/25"
-                    title={isControlOpen ? 'พับเก็บแผงควบคุมสถานี' : 'เปิดแผงควบคุมสถานี'}
+                    title={isControlOpen ? 'พับเก็บแผงสถานี' : 'เปิดแผงสถานี'}
                   >
                     {isControlOpen ? (
                       <PanelLeftClose className="h-3.5 w-3.5" />
                     ) : (
                       <PanelLeftOpen className="h-3.5 w-3.5" />
                     )}
-                    <span className="hidden sm:inline">ควบคุม</span>
+                    <span className="hidden sm:inline">สถานี ({stations.length})</span>
                   </button>
 
                   <div className="flex items-center gap-2">
-                    <div className="flex h-7 w-7 items-center justify-center rounded border border-emerald-400/50 bg-emerald-500/15 text-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.3)]">
+                    <div className="flex h-7 w-7 items-center justify-center rounded border border-emerald-400/50 bg-emerald-500/15 text-emerald-400">
                       <Radio className="h-4 w-4" />
                     </div>
-                    <div className="leading-tight">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-sm font-bold tracking-wider text-slate-100">
-                          COMMPLAN TH
-                        </span>
-                        <span className="hidden rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-widest text-emerald-400 xl:inline">
-                          ATAK HUD v2
-                        </span>
-                      </div>
-                    </div>
+                    <span className="font-mono text-sm font-bold tracking-wider text-slate-100">
+                      COMMPLAN TH
+                    </span>
                   </div>
                 </div>
 
-                {/* Center: Mode Switcher + Scenario Selector */}
-                <div className="flex flex-wrap items-center gap-1.5">
+                {/* Center: 2-Mode Toggle + 1-Click Add Station */}
+                <div className="flex flex-wrap items-center gap-2">
                   <div className="inline-flex rounded border border-emerald-500/30 bg-black/50 p-0.5">
                     <button
                       type="button"
                       onClick={() => handleSwitchMode('FM')}
                       className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
                         mode === 'FM'
-                          ? 'bg-emerald-500/25 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)] ring-1 ring-emerald-400/60'
+                          ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/60'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
@@ -829,7 +842,7 @@ export default function App() {
                       onClick={() => handleSwitchMode('AM')}
                       className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
                         mode === 'AM'
-                          ? 'bg-emerald-500/25 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)] ring-1 ring-emerald-400/60'
+                          ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/60'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
@@ -837,602 +850,866 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* Quick Thailand Scenario Dropdown */}
-                  <div className="hidden items-center gap-1 rounded border border-emerald-500/25 bg-black/45 px-2 py-1 lg:flex">
-                    <MapPinned className="h-3.5 w-3.5 text-emerald-400" />
-                    <select
-                      aria-label="เลือกสถานการณ์จำลองในไทย"
-                      value={activeScenarioId}
-                      onChange={(e) => handleSelectScenario(e.target.value)}
-                      className="max-w-[230px] bg-transparent text-[11px] font-medium text-slate-100 outline-none"
-                    >
-                      <option value="" className="bg-[#0a120d] text-slate-400">
-                        — พิกัดกำหนดเอง —
-                      </option>
-                      {presets.thailandScenarios.map((sc) => (
-                        <option key={sc.id} value={sc.id} className="bg-[#0a120d] text-slate-100">
-                          {sc.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  {/* Primary 1-click Add Station Button */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMapAction((curr) =>
+                        curr?.type === 'add' && curr.role === nextQuickAddRole
+                          ? null
+                          : { type: 'add', role: nextQuickAddRole }
+                      )
+                    }
+                    className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-bold transition ${
+                      mapAction?.type === 'add'
+                        ? 'border-emerald-300 bg-emerald-400 text-[#050a07] shadow-[0_0_16px_rgba(52,211,153,0.6)]'
+                        : 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/35'
+                    }`}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {nextQuickAddLabel}
+                  </button>
                 </div>
 
-                {/* Right: Guide + Share + KML + CSV + Print PDF */}
-                <div className="flex items-center gap-1">
+                {/* Right: Guide + Print PDF + Compact More Menu (CSV / KML / Share / Samples / Clear) */}
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setIsGuideOpen(true)}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-950/40 px-2 py-1 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20"
-                    title="เปิดคู่มือแนะนำการใช้งาน"
+                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400"
+                    title="คู่มือการใช้งาน"
                   >
-                    <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
+                    <BookOpen className="h-3.5 w-3.5" />
                     <span className="hidden md:inline">คู่มือ</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleSharePlan}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
-                    title="คัดลอกลิงก์แชร์แผนการสื่อสาร"
-                  >
-                    {shareCopied ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    ) : (
-                      <Share2 className="h-3.5 w-3.5 text-emerald-400" />
-                    )}
-                    <span className="hidden md:inline">{shareCopied ? 'คัดลอกแล้ว' : 'แชร์ลิงก์'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportKml}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
-                    title="ส่งออกไฟล์ KML สำหรับ ATAK / Google Earth"
-                  >
-                    <FileCode2 className="h-3.5 w-3.5 text-emerald-400" />
-                    <span className="hidden sm:inline">KML</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportCsv}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
-                    title="ส่งออกรายงานแผนการสื่อสารเป็นไฟล์ CSV"
-                  >
-                    <Download className="h-3.5 w-3.5 text-emerald-400" />
-                    <span className="hidden sm:inline">CSV</span>
-                  </button>
+
                   <button
                     type="button"
                     onClick={handlePrintPdf}
-                    disabled={isPreparingPdf}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-400/45 bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-60"
-                    title="พิมพ์รายงานแบบ Print-friendly PDF (A4 พร้อมแผนที่และกราฟ)"
+                    disabled={isPreparingPdf || stations.length === 0}
+                    className="inline-flex items-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-45"
+                    title="พิมพ์รายงาน PDF พร้อมแผนที่และกราฟ"
                   >
                     {isPreparingPdf ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <Printer className="h-3.5 w-3.5" />
                     )}
-                    <span className="hidden sm:inline">{isPreparingPdf ? 'เตรียมแผนที่...' : 'PDF'}</span>
+                    <span className="hidden sm:inline">{isPreparingPdf ? 'เตรียมแผนที่...' : 'พิมพ์ PDF'}</span>
                   </button>
+
+                  {/* Clean Overflow Menu for Secondary Actions */}
+                  <div ref={moreMenuRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setIsMoreMenuOpen((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
+                      title="ส่งออก / แชร์ / ตัวอย่าง / ล้างแผน"
+                    >
+                      {shareCopied ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      ) : (
+                        <MoreHorizontal className="h-3.5 w-3.5 text-emerald-400" />
+                      )}
+                      <span className="hidden sm:inline">{shareCopied ? 'คัดลอกลิงก์แล้ว' : 'เพิ่มเติม'}</span>
+                    </button>
+
+                    {isMoreMenuOpen && (
+                      <div className="absolute right-0 mt-1.5 w-60 rounded-lg border border-emerald-500/35 bg-[#08100b]/96 p-1.5 shadow-[0_0_25px_rgba(0,0,0,0.85)] backdrop-blur-md">
+                        <div className="space-y-1 text-xs">
+                          <button
+                            type="button"
+                            disabled={stations.length === 0}
+                            onClick={handleExportCsv}
+                            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-300 disabled:opacity-40"
+                          >
+                            <Download className="h-3.5 w-3.5 text-emerald-400" />
+                            ส่งออกตาราง CSV (Excel)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={stations.length === 0}
+                            onClick={handleExportKml}
+                            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-300 disabled:opacity-40"
+                          >
+                            <FileCode2 className="h-3.5 w-3.5 text-emerald-400" />
+                            ส่งออก KML (ATAK / Earth)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={stations.length === 0}
+                            onClick={handleSharePlan}
+                            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-300 disabled:opacity-40"
+                          >
+                            <Share2 className="h-3.5 w-3.5 text-emerald-400" />
+                            คัดลอกลิงก์แชร์แผนนี้
+                          </button>
+                          {stations.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleClearAll}
+                              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-red-400 hover:bg-red-950/50"
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              ล้างแผนทั้งหมด (เริ่มใหม่)
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Optional Sample Scenarios */}
+                        <div className="mt-1.5 border-t border-emerald-500/20 pt-1.5">
+                          <div className="mb-1 flex items-center gap-1 px-2 text-[10px] font-semibold text-emerald-400/75">
+                            <MapPinned className="h-3 w-3" />
+                            โหลดตัวอย่างสถานการณ์ (เลือกได้)
+                          </div>
+                          <div className="max-h-40 space-y-0.5 overflow-y-auto">
+                            {presets.thailandScenarios.map((sc) => (
+                              <button
+                                key={sc.id}
+                                type="button"
+                                onClick={() => handleLoadScenario(sc.id)}
+                                className="w-full truncate rounded px-2 py-1 text-left text-[11px] text-slate-300 hover:bg-emerald-500/15 hover:text-emerald-200"
+                              >
+                                {sc.name}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </TacticalHudCard>
           </header>
 
-          {/* Row 2: Main Split Area (Left Control Drawer + Right HUD Stats / Open Map / Bottom Dock) */}
+          {/* Row 2: Main Split Area */}
           <div className="pointer-events-none flex min-h-0 flex-1 gap-2.5">
-            {/* LEFT FLOATING CONTROL PANEL */}
+            {/* LEFT FLOATING CONTROL PANEL (Clean, Simple Officer Workflow) */}
             {isControlOpen && (
               <aside className="pointer-events-auto flex h-full w-[328px] max-w-[85vw] shrink-0 flex-col">
                 <TacticalHudCard className="flex h-full flex-col overflow-hidden" bracketSize="h-3 w-3">
-              {/* Drawer Header */}
-              <div className="flex shrink-0 items-center justify-between border-b border-emerald-500/25 bg-black/35 px-3 py-2">
-                <div className="flex items-center gap-1.5">
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="font-mono text-xs font-bold tracking-wider text-emerald-400">
-                    CONTROL PANEL
-                  </span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={handleSaveCurrentPlan}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20"
-                    title="บันทึกแผนปัจจุบันไว้ในเครื่อง"
-                  >
-                    <BookmarkPlus className="h-3 w-3" />
-                    บันทึก
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsControlOpen(false)}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/25 bg-black/40 px-1.5 py-0.5 text-[10px] text-slate-300 transition hover:border-emerald-400 hover:text-emerald-300"
-                    title="พับเก็บแผงควบคุม"
-                  >
-                    <PanelLeftClose className="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Scrollable Controls Body */}
-              <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
-                {/* Mobile Scenario Selector */}
-                <div className="lg:hidden">
-                  <label className="mb-1 block text-[10px] font-medium text-emerald-400/80">
-                    สถานการณ์จำลองในไทย
-                  </label>
-                  <select
-                    value={activeScenarioId}
-                    onChange={(e) => handleSelectScenario(e.target.value)}
-                    className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1 text-xs text-slate-100 outline-none focus:border-emerald-400"
-                  >
-                    <option value="">— พิกัดกำหนดเอง —</option>
-                    {presets.thailandScenarios.map((sc) => (
-                      <option key={sc.id} value={sc.id}>
-                        {sc.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Frequency & Propagation Box */}
-                <div className="rounded-lg border border-emerald-500/25 bg-black/35 p-2.5">
-                  <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-emerald-400">
-                      {mode === 'FM' ? 'ความถี่ FM (VHF/UHF)' : 'ความถี่ AM (HF 2–30 MHz)'}
-                    </span>
-                    <span className="font-mono font-bold tracking-wider text-emerald-400">
-                      {freqMHz.toFixed(mode === 'AM' ? 3 : 2)} MHz
-                    </span>
-                  </div>
-
-                  <div className="mb-2 flex items-center gap-2">
-                    <input
-                      type="range"
-                      min={minFreq}
-                      max={mode === 'FM' ? 1000 : maxFreq}
-                      step={freqStep}
-                      value={Math.min(mode === 'FM' ? 1000 : maxFreq, freqMHz)}
-                      onChange={(e) => setFreqMHz(parseFloat(e.target.value))}
-                      className="h-1.5 flex-1 cursor-pointer accent-emerald-400"
-                    />
-                    <input
-                      type="number"
-                      min={minFreq}
-                      max={maxFreq}
-                      step={freqStep}
-                      value={freqMHz}
-                      onChange={(e) => {
-                        const v = parseFloat(e.target.value);
-                        if (Number.isFinite(v)) {
-                          setFreqMHz(Math.max(minFreq, Math.min(maxFreq, v)));
-                        }
-                      }}
-                      className="font-mono w-20 rounded border border-emerald-500/30 bg-[#060c08] px-1.5 py-0.5 text-right text-[11px] font-bold tracking-wider text-emerald-400 outline-none focus:border-emerald-400"
-                    />
-                  </div>
-
-                  {/* Quick Frequency Presets */}
-                  <div className="flex flex-wrap gap-1">
-                    {freqPresets.map((fp) => (
-                      <button
-                        key={fp.freqMHz}
-                        type="button"
-                        onClick={() => setFreqMHz(fp.freqMHz)}
-                        className={`font-mono rounded border px-1.5 py-0.5 text-[10px] tracking-wider transition ${
-                          Math.abs(freqMHz - fp.freqMHz) < 0.01
-                            ? 'border-emerald-400 bg-emerald-500/25 text-emerald-300'
-                            : 'border-emerald-500/20 bg-black/40 text-slate-300 hover:border-emerald-400/50'
-                        }`}
-                        title={fp.label}
-                      >
-                        {fp.freqMHz} MHz
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* FM Clutter Loss & Relay Toggle */}
-                  {mode === 'FM' && (
-                    <div className="mt-2.5 space-y-2 border-t border-emerald-500/20 pt-2">
-                      <div>
-                        <label className="mb-0.5 block text-[10px] text-emerald-400/80">
-                          สภาพแวดล้อม / สิ่งกีดขวาง (Clutter Loss)
-                        </label>
-                        <select
-                          value={clutterId}
-                          onChange={(e) => setClutterId(e.target.value)}
-                          className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-emerald-400"
+                  {/* Drawer Header */}
+                  <div className="flex shrink-0 items-center justify-between border-b border-emerald-500/25 bg-black/35 px-3 py-2">
+                    <div className="flex items-center gap-1.5">
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-400" />
+                      <span className="font-mono text-xs font-bold tracking-wider text-emerald-400">
+                        จัดการสถานี ({stations.length})
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {stations.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleSaveCurrentPlan}
+                          className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 hover:border-emerald-400"
+                          title="บันทึกแผนนี้เก็บไว้ในเครื่อง"
                         >
-                          {presets.clutterProfiles.map((cp) => (
-                            <option key={cp.id} value={cp.id}>
-                              {cp.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
+                          <BookmarkPlus className="h-3 w-3" />
+                          บันทึก
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={handleToggleRelay}
-                        className={`flex w-full items-center justify-center gap-1.5 rounded border py-1.5 text-[11px] font-semibold transition ${
-                          relayEnabled
-                            ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200'
-                            : 'border-emerald-500/35 bg-emerald-950/35 text-emerald-300 hover:border-cyan-400/60 hover:text-cyan-200'
-                        }`}
+                        onClick={() => setIsControlOpen(false)}
+                        className="rounded border border-emerald-500/25 bg-black/40 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-emerald-400"
+                        title="พับเก็บแผงควบคุม"
                       >
-                        <RadioTower className="h-3.5 w-3.5" />
-                        {relayEnabled
-                          ? 'ปิดสถานีทวนสัญญาณ (Relay ON)'
-                          : '+ เพิ่มสถานีทวนสัญญาณ (Repeater / Relay)'}
+                        <PanelLeftClose className="h-3 w-3" />
                       </button>
                     </div>
-                  )}
+                  </div>
 
-                  {/* AM Mode Time Slot + NOAA Live Space Weather */}
-                  {mode === 'AM' && (
-                    <div className="mt-2.5 space-y-2 border-t border-emerald-500/20 pt-2">
-                      <div className="grid grid-cols-3 gap-1">
-                        {TIME_SLOTS.map((slot) => {
-                          const Icon =
-                            slot.id === 'day' ? Sun : slot.id === 'dawn_dusk' ? Sunset : Moon;
-                          const active = timeSlot === slot.id;
+                  {/* Scrollable Body */}
+                  <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+                    {/* Quick Add Station Action Buttons (Always Front & Center!) */}
+                    <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-2.5">
+                      <div className="mb-2 text-[11px] font-semibold text-emerald-300">
+                        เพิ่มสถานีลงบนแผนที่ (คลิกปุ่มแล้วจิ้มบนแผนที่)
+                      </div>
+                      <div className={`grid gap-1.5 ${mode === 'FM' ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMapAction((curr) =>
+                              curr?.type === 'add' && curr.role === 'tx'
+                                ? null
+                                : { type: 'add', role: 'tx' }
+                            )
+                          }
+                          className={`flex flex-col items-center rounded border py-1.5 text-[10.5px] font-bold transition ${
+                            mapAction?.type === 'add' && mapAction.role === 'tx'
+                              ? 'border-emerald-300 bg-emerald-400 text-[#050a07]'
+                              : 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/30'
+                          }`}
+                        >
+                          <Plus className="mb-0.5 h-3.5 w-3.5" />
+                          แม่ข่าย Tx
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMapAction((curr) =>
+                              curr?.type === 'add' && curr.role === 'rx'
+                                ? null
+                                : { type: 'add', role: 'rx' }
+                            )
+                          }
+                          className={`flex flex-col items-center rounded border py-1.5 text-[10.5px] font-bold transition ${
+                            mapAction?.type === 'add' && mapAction.role === 'rx'
+                              ? 'border-amber-300 bg-amber-400 text-[#050a07]'
+                              : 'border-amber-400/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/30'
+                          }`}
+                        >
+                          <Plus className="mb-0.5 h-3.5 w-3.5" />
+                          ลูกข่าย Rx
+                        </button>
+                        {mode === 'FM' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMapAction((curr) =>
+                                curr?.type === 'add' && curr.role === 'relay'
+                                  ? null
+                                  : { type: 'add', role: 'relay' }
+                              )
+                            }
+                            className={`flex flex-col items-center rounded border py-1.5 text-[10.5px] font-bold transition ${
+                              mapAction?.type === 'add' && mapAction.role === 'relay'
+                                ? 'border-cyan-300 bg-cyan-400 text-[#050a07]'
+                                : 'border-cyan-400/50 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/30'
+                            }`}
+                          >
+                            <RadioTower className="mb-0.5 h-3.5 w-3.5" />
+                            รีเลย์ RLY
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Empty State Guidance inside Panel */}
+                    {stations.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-emerald-500/30 bg-black/30 p-4 text-center">
+                        <Crosshair className="mx-auto mb-2 h-7 w-7 text-emerald-400/80" />
+                        <div className="text-xs font-bold text-slate-100">
+                          แผนที่พร้อมใช้งาน — ยังไม่มีสถานี
+                        </div>
+                        <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                          1. กด <strong className="text-emerald-300">+ แม่ข่าย Tx</strong> แล้วคลิกตำแหน่งบนแผนที่
+                          <br />
+                          2. กด <strong className="text-amber-300">+ ลูกข่าย Rx</strong> เพิ่มได้ไม่จำกัดสถานี
+                          <br />
+                          หรือพิมพ์ชื่อสถานที่ในช่องค้นหาด้านขวา
+                        </p>
+                      </div>
+                    ) : (
+                      /* Dynamic Station List (Clean Accordion Cards) */
+                      <div className="space-y-1.5">
+                        {stations.map((st) => {
+                          if (st.role === 'rx') rxBadgeCounter += 1;
+                          const badge =
+                            st.role === 'tx'
+                              ? 'TX'
+                              : st.role === 'relay'
+                                ? 'RLY'
+                                : rxStations.length === 1
+                                  ? 'RX'
+                                  : `R${rxBadgeCounter}`;
+
+                          const lnk =
+                            st.role === 'rx' ? netLinks.find((l) => l.rx.id === st.id) : null;
+                          const lnkRes = lnk
+                            ? mode === 'FM'
+                              ? lnk.relaySummary || lnk.fmResult
+                              : lnk.amResult
+                            : null;
+
+                          const groundElev =
+                            st.role === 'tx'
+                              ? activeLink?.relaySummary?.leg1?.txGroundM ??
+                                activeLink?.fmResult?.txGroundM
+                              : st.role === 'relay'
+                                ? activeLink?.relaySummary?.leg1?.rxGroundM
+                                : lnk?.relaySummary?.leg2?.rxGroundM ?? lnk?.fmResult?.rxGroundM;
+
                           return (
-                            <button
-                              key={slot.id}
-                              type="button"
-                              onClick={() => setTimeSlot(slot.id)}
-                              className={`flex flex-col items-center rounded border p-1.5 text-center transition ${
-                                active
-                                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
-                                  : 'border-emerald-500/20 bg-black/40 text-slate-400 hover:border-emerald-500/45 hover:text-slate-200'
-                              }`}
-                            >
-                              <Icon className="mb-0.5 h-3.5 w-3.5" />
-                              <span className="text-[10px] font-semibold">{slot.label}</span>
-                            </button>
+                            <StationCard
+                              key={st.id}
+                              station={st}
+                              badgeLabel={badge}
+                              isExpanded={expandedStationId === st.id}
+                              isSelectedLink={st.role === 'rx' && st.id === activeRxId}
+                              linkStatus={
+                                lnk && lnkRes
+                                  ? {
+                                      status: lnkRes.status,
+                                      statusCode: lnkRes.statusCode,
+                                      distanceKm:
+                                        mode === 'FM' && lnk.relaySummary
+                                          ? lnk.relaySummary.totalDistKm
+                                          : lnk.distanceKm,
+                                    }
+                                  : null
+                              }
+                              onToggleExpand={() =>
+                                setExpandedStationId((curr) => (curr === st.id ? null : st.id))
+                              }
+                              onSelectLink={() => setActiveRxId(st.id)}
+                              onChange={handleUpdateStation}
+                              onChangeRole={(newRole) => handleChangeStationRole(st.id, newRole)}
+                              onDelete={() => handleDeleteStation(st.id)}
+                              radios={presets.radios}
+                              antennas={presets.antennas}
+                              mode={mode}
+                              isPickActive={
+                                mapAction?.type === 'move' && mapAction.stationId === st.id
+                              }
+                              onTogglePick={() =>
+                                setMapAction((curr) =>
+                                  curr?.type === 'move' && curr.stationId === st.id
+                                    ? null
+                                    : { type: 'move', stationId: st.id }
+                                )
+                              }
+                              groundElevM={groundElev}
+                            />
                           );
                         })}
+
+                        {/* Quick gentle hint if only 1 station placed */}
+                        {stations.length === 1 && (
+                          <div className="rounded border border-amber-400/35 bg-amber-950/25 px-2.5 py-2 text-[11px] text-amber-200">
+                            {txStation
+                              ? 'กดปุ่ม "+ ลูกข่าย Rx" ด้านบน แล้วคลิกบนแผนที่เพื่อวางสถานีปลายทางและเริ่มคำนวณ'
+                              : 'กรุณาเพิ่มสถานีแม่ข่าย "+ แม่ข่าย Tx" อีก 1 จุด เพื่อคำนวณเส้นทางสื่อสาร'}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Frequency & Environment Settings */}
+                    <div className="rounded-lg border border-emerald-500/25 bg-black/35 p-2.5">
+                      <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-emerald-400">
+                          {mode === 'FM' ? 'ความถี่ FM (VHF/UHF)' : 'ความถี่ AM (HF 2–30 MHz)'}
+                        </span>
+                        <span className="font-mono font-bold tracking-wider text-emerald-400">
+                          {freqMHz.toFixed(mode === 'AM' ? 3 : 2)} MHz
+                        </span>
                       </div>
 
-                      {/* NOAA Live Space Weather Badge */}
-                      <div className="rounded border border-emerald-500/25 bg-[#060c08]/90 p-2">
-                        <div className="flex items-center justify-between gap-1 text-[10px]">
-                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
-                            <Globe className="h-3 w-3" />
-                            NOAA Space Weather
-                          </span>
-                          {spaceWeather?.isLive && (
+                      <div className="mb-2 flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={minFreq}
+                          max={mode === 'FM' ? 1000 : maxFreq}
+                          step={freqStep}
+                          value={Math.min(mode === 'FM' ? 1000 : maxFreq, freqMHz)}
+                          onChange={(e) => setFreqMHz(parseFloat(e.target.value))}
+                          className="h-1.5 flex-1 cursor-pointer accent-emerald-400"
+                        />
+                        <input
+                          type="number"
+                          min={minFreq}
+                          max={maxFreq}
+                          step={freqStep}
+                          value={freqMHz}
+                          onChange={(e) => {
+                            const v = parseFloat(e.target.value);
+                            if (Number.isFinite(v)) {
+                              setFreqMHz(Math.max(minFreq, Math.min(maxFreq, v)));
+                            }
+                          }}
+                          className="font-mono w-20 rounded border border-emerald-500/30 bg-[#060c08] px-1.5 py-0.5 text-right text-[11px] font-bold tracking-wider text-emerald-400 outline-none focus:border-emerald-400"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-1">
+                        {freqPresets.map((fp) => (
+                          <button
+                            key={fp.freqMHz}
+                            type="button"
+                            onClick={() => setFreqMHz(fp.freqMHz)}
+                            className={`font-mono rounded border px-1.5 py-0.5 text-[10px] tracking-wider transition ${
+                              Math.abs(freqMHz - fp.freqMHz) < 0.01
+                                ? 'border-emerald-400 bg-emerald-500/25 text-emerald-300'
+                                : 'border-emerald-500/20 bg-black/40 text-slate-300 hover:border-emerald-400/50'
+                            }`}
+                            title={fp.label}
+                          >
+                            {fp.freqMHz} MHz
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* FM Clutter */}
+                      {mode === 'FM' && (
+                        <div className="mt-2 border-t border-emerald-500/20 pt-2">
+                          <label className="mb-0.5 block text-[10px] text-emerald-400/80">
+                            สภาพพื้นที่ (Clutter Loss)
+                          </label>
+                          <select
+                            value={clutterId}
+                            onChange={(e) => setClutterId(e.target.value)}
+                            className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-emerald-400"
+                          >
+                            {presets.clutterProfiles.map((cp) => (
+                              <option key={cp.id} value={cp.id}>
+                                {cp.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {/* AM Time & NOAA Space Weather */}
+                      {mode === 'AM' && (
+                        <div className="mt-2 space-y-2 border-t border-emerald-500/20 pt-2">
+                          <div className="grid grid-cols-3 gap-1">
+                            {TIME_SLOTS.map((slot) => {
+                              const Icon =
+                                slot.id === 'day' ? Sun : slot.id === 'dawn_dusk' ? Sunset : Moon;
+                              const active = timeSlot === slot.id;
+                              return (
+                                <button
+                                  key={slot.id}
+                                  type="button"
+                                  onClick={() => setTimeSlot(slot.id)}
+                                  className={`flex flex-col items-center rounded border p-1.5 text-center transition ${
+                                    active
+                                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                                      : 'border-emerald-500/20 bg-black/40 text-slate-400 hover:border-emerald-500/45'
+                                  }`}
+                                >
+                                  <Icon className="mb-0.5 h-3.5 w-3.5" />
+                                  <span className="text-[10px] font-semibold">{slot.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="rounded border border-emerald-500/20 bg-[#060c08] p-2">
+                            <div className="flex items-center justify-between text-[10px]">
+                              <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
+                                <Globe className="h-3 w-3" />
+                                NOAA Space Weather
+                              </span>
+                              {spaceWeather?.isLive && (
+                                <button
+                                  type="button"
+                                  onClick={() => setUseLiveSpaceWeather((v) => !v)}
+                                  className={`rounded border px-1.5 py-0.5 text-[9.5px] font-semibold ${
+                                    useLiveSpaceWeather
+                                      ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
+                                      : 'border-slate-600 bg-slate-900 text-slate-400'
+                                  }`}
+                                >
+                                  {useLiveSpaceWeather ? 'LIVE' : 'กำหนดเอง'}
+                                </button>
+                              )}
+                            </div>
+                            {spaceWeather?.isLive && useLiveSpaceWeather ? (
+                              <div className="font-mono mt-1 flex justify-between text-[10.5px] tracking-wider">
+                                <span className="text-emerald-300">SFI {spaceWeather.sfi}</span>
+                                <span className={spaceWeather.kp >= 5 ? 'text-red-400' : 'text-slate-200'}>
+                                  Kp {spaceWeather.kp}
+                                </span>
+                              </div>
+                            ) : (
+                              <select
+                                value={solarActivity}
+                                onChange={(e) => setSolarActivity(e.target.value)}
+                                className="mt-1 w-full rounded border border-emerald-500/25 bg-[#0a120d] px-2 py-0.5 text-[10px] text-slate-200 outline-none"
+                              >
+                                {SOLAR_LEVELS.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    SSN: {s.label}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+
+                          {activeLink?.amResult && (
                             <button
                               type="button"
-                              onClick={() => setUseLiveSpaceWeather((v) => !v)}
-                              className={`rounded border px-1.5 py-0.5 text-[9.5px] font-semibold ${
-                                useLiveSpaceWeather
-                                  ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
-                                  : 'border-slate-600 bg-slate-900 text-slate-400'
-                              }`}
+                              onClick={() => setFreqMHz(activeLink.amResult.fotMHz)}
+                              className="flex w-full items-center justify-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/15 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
                             >
-                              {useLiveSpaceWeather ? 'LIVE: เปิด' : 'กำหนดเอง'}
+                              <Sparkles className="h-3 w-3" />
+                              ใช้ FOT แนะนำ ({activeLink.amResult.fotMHz.toFixed(2)} MHz)
                             </button>
                           )}
                         </div>
-                        {spaceWeather?.isLive && useLiveSpaceWeather ? (
-                          <div className="font-mono mt-1 flex items-center justify-between text-[10.5px] tracking-wider">
-                            <span className="text-emerald-300">SFI {spaceWeather.sfi}</span>
-                            <span
-                              className={
-                                spaceWeather.kp >= 5
-                                  ? 'font-bold text-red-400'
-                                  : spaceWeather.kp >= 4
-                                    ? 'text-amber-400'
-                                    : 'text-slate-200'
-                              }
+                      )}
+                    </div>
+
+                    {/* Saved Plans in LocalStorage */}
+                    {savedPlans.length > 0 && (
+                      <div className="rounded-lg border border-emerald-500/20 bg-black/35 p-2.5">
+                        <div className="mb-1.5 text-[10px] font-bold tracking-wider text-emerald-400/85 uppercase">
+                          แผนที่บันทึกไว้ ({savedPlans.length})
+                        </div>
+                        <div className="space-y-1">
+                          {savedPlans.map((p) => (
+                            <div
+                              key={p.id}
+                              className="flex items-center justify-between gap-1.5 rounded border border-emerald-500/15 bg-[#060c08]/80 px-2 py-1 text-[10.5px]"
                             >
-                              Kp {spaceWeather.kp} ({spaceWeather.geomagStatus.split(' ')[0]})
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="mt-1 flex items-center justify-between gap-2">
-                            <span className="text-[10px] text-slate-400">SSN (ออฟไลน์):</span>
-                            <select
-                              value={solarActivity}
-                              onChange={(e) => setSolarActivity(e.target.value)}
-                              className="rounded border border-emerald-500/25 bg-[#0a120d] px-2 py-0.5 text-[10px] text-slate-200 outline-none focus:border-emerald-400"
+                              <button
+                                type="button"
+                                onClick={() => handleLoadSavedPlan(p)}
+                                className="min-w-0 flex-1 truncate text-left text-slate-200 hover:text-emerald-300"
+                              >
+                                {p.title}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSavedPlans(deleteSavedPlan(p.id))}
+                                className="text-slate-500 hover:text-red-400"
+                                title="ลบแผนนี้"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </TacticalHudCard>
+              </aside>
+            )}
+
+            {/* RIGHT COLUMN: Clean Empty Map OR Active Link HUD Stats + Bottom Analytics Dock */}
+            <div className="pointer-events-none flex min-w-0 flex-1 flex-col justify-between gap-2">
+              {/* Show HUD Stats ONLY when a Tx -> Rx link exists! */}
+              {activeLink ? (
+                <div className="pointer-events-auto shrink-0">
+                  <SummaryCards
+                    mode={mode}
+                    distanceKm={activeLink.distanceKm}
+                    bearing={activeLink.bearing}
+                    freqMHz={freqMHz}
+                    fmResult={activeLink.fmResult}
+                    relayEnabled={Boolean(relayStation)}
+                    relaySummary={activeLink.relaySummary}
+                    amResult={activeLink.amResult}
+                    collapsed={isHudStatsCollapsed}
+                    onToggleCollapse={() => setIsHudStatsCollapsed((v) => !v)}
+                  />
+                </div>
+              ) : (
+                <div />
+              )}
+
+              {/* Open Map Center — clean welcome pill ONLY when 0 stations & panel collapsed */}
+              <div className="pointer-events-none flex flex-1 items-end justify-center pb-4">
+                {stations.length === 0 && !mapAction && (
+                  <TacticalHudCard className="pointer-events-auto px-4 py-2.5 text-center" bracketSize="h-2.5 w-2.5">
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <span className="text-xs text-slate-200">
+                        เริ่มต้นง่าย ๆ: ปักหมุดสถานีแม่ข่ายและลูกข่ายของคุณเองบนแผนที่ประเทศไทย
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setMapAction({ type: 'add', role: 'tx' })}
+                        className="inline-flex items-center gap-1 rounded border border-emerald-400 bg-emerald-500/25 px-3 py-1 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/40"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        ปักหมุดแม่ข่าย (Tx)
+                      </button>
+                    </div>
+                  </TacticalHudCard>
+                )}
+              </div>
+
+              {/* Bottom Floating Analytics Dock — ONLY appears once a link exists! */}
+              {activeLink && (
+                <section
+                  aria-label="กราฟวิเคราะห์การแพร่กระจายคลื่นและโครงข่าย"
+                  className="pointer-events-auto shrink-0"
+                >
+                  <TacticalHudCard className="overflow-hidden" bracketSize="h-3 w-3">
+                    {/* Dock Header */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/20 bg-black/35 px-3 py-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBottomTab('chart');
+                            setIsBottomOpen(true);
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
+                            bottomTab === 'chart' && isBottomOpen
+                              ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
+                              : 'border-transparent text-slate-400 hover:border-emerald-500/25 hover:text-slate-200'
+                          }`}
+                        >
+                          {mode === 'FM' ? (
+                            <>
+                              <Mountain className="h-3.5 w-3.5 text-emerald-400" />
+                              กราฟภูมิประเทศ
+                            </>
+                          ) : (
+                            <>
+                              <Waves className="h-3.5 w-3.5 text-emerald-400" />
+                              พยากรณ์ HF 24 ชม.
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBottomTab('budget');
+                            setIsBottomOpen(true);
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
+                            bottomTab === 'budget' && isBottomOpen
+                              ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
+                              : 'border-transparent text-slate-400 hover:border-emerald-500/25 hover:text-slate-200'
+                          }`}
+                        >
+                          <Gauge className="h-3.5 w-3.5 text-emerald-400" />
+                          {mode === 'FM' ? 'Link Budget' : 'รายละเอียด HF'}
+                        </button>
+
+                        {netLinks.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBottomTab('net');
+                              setIsBottomOpen(true);
+                            }}
+                            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
+                              bottomTab === 'net' && isBottomOpen
+                                ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
+                                : 'border-transparent text-slate-400 hover:border-emerald-500/25 hover:text-slate-200'
+                            }`}
+                          >
+                            <Network className="h-3.5 w-3.5 text-emerald-400" />
+                            โครงข่าย ({netLinks.length})
+                          </button>
+                        )}
+
+                        {/* Multi-Rx Active Link Switcher */}
+                        {netLinks.length > 1 && bottomTab !== 'net' && (
+                          <select
+                            aria-label="เลือกเส้นทางลูกข่ายที่ต้องการดูกราฟ"
+                            value={activeLink.rx.id}
+                            onChange={(e) => setActiveRxId(e.target.value)}
+                            className="rounded border border-amber-400/40 bg-black/55 px-2 py-0.5 text-[11px] font-medium text-amber-300 outline-none"
+                          >
+                            {netLinks.map((lnk, idx) => (
+                              <option key={lnk.rx.id} value={lnk.rx.id} className="bg-[#0a120d]">
+                                R{idx + 1}: {lnk.rx.name} ({lnk.distanceKm.toFixed(1)} กม.)
+                              </option>
+                            ))}
+                          </select>
+                        )}
+
+                        {/* Relay Leg Switcher */}
+                        {isRelayActive && bottomTab !== 'net' && (
+                          <div className="inline-flex rounded border border-cyan-500/35 bg-black/50 p-0.5 text-[10.5px]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveRelayLeg('leg1');
+                                setIsBottomOpen(true);
+                              }}
+                              className={`rounded px-2 py-0.5 font-semibold ${
+                                activeRelayLeg === 'leg1'
+                                  ? 'bg-cyan-500/25 text-cyan-200'
+                                  : 'text-slate-400 hover:text-slate-200'
+                              }`}
                             >
-                              {SOLAR_LEVELS.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  {s.label}
-                                </option>
-                              ))}
-                            </select>
+                              ช่วง 1 (Tx→RLY)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveRelayLeg('leg2');
+                                setIsBottomOpen(true);
+                              }}
+                              className={`rounded px-2 py-0.5 font-semibold ${
+                                activeRelayLeg === 'leg2'
+                                  ? 'bg-cyan-500/25 text-cyan-200'
+                                  : 'text-slate-400 hover:text-slate-200'
+                              }`}
+                            >
+                              ช่วง 2 (RLY→Rx)
+                            </button>
                           </div>
                         )}
                       </div>
 
-                      {amResult && (
+                      <div className="flex items-center gap-2">
+                        {activeStatusObj && (
+                          <span
+                            className={`hidden rounded border px-2 py-0.5 text-[10.5px] font-bold sm:inline-block ${statusBadgeColor}`}
+                          >
+                            {activeStatusObj.status}
+                          </span>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setFreqMHz(amResult.fotMHz)}
-                          className="flex w-full items-center justify-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/15 py-1 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
+                          onClick={() => setIsBottomOpen((v) => !v)}
+                          className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-0.5 text-[11px] font-medium text-emerald-400 hover:border-emerald-400"
                         >
-                          <Sparkles className="h-3 w-3" />
-                          ใช้ FOT แนะนำ ({amResult.fotMHz.toFixed(2)} MHz)
+                          {isBottomOpen ? (
+                            <>
+                              พับเก็บ
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              ขยายกราฟ
+                              <ChevronUp className="h-3.5 w-3.5" />
+                            </>
+                          )}
                         </button>
-                      )}
+                      </div>
                     </div>
-                  )}
-                </div>
 
-                {/* Station Tx */}
-                <StationCard
-                  role="tx"
-                  station={tx}
-                  onChange={(next) => {
-                    setActiveScenarioId('');
-                    setTx(next);
-                  }}
-                  radios={presets.radios}
-                  antennas={presets.antennas}
-                  mode={mode}
-                  isPickActive={pickMode === 'tx'}
-                  onTogglePick={() => setPickMode((p) => (p === 'tx' ? null : 'tx'))}
-                  groundElevM={isRelayMode ? relaySummary?.leg1?.txGroundM : fmResult?.txGroundM}
-                />
+                    {/* Dock Body */}
+                    {isBottomOpen && (
+                      <div className="max-h-[34vh] overflow-y-auto px-3 py-2.5 sm:max-h-[38vh]">
+                        {bottomTab === 'net' ? (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead>
+                                <tr className="border-b border-emerald-500/25 text-[10.5px] text-emerald-400/85">
+                                  <th className="py-1.5 pr-2">สถานีลูกข่าย (Rx)</th>
+                                  <th className="px-2 py-1.5 text-right">ระยะทาง</th>
+                                  <th className="px-2 py-1.5 text-center">มุมทิศ</th>
+                                  <th className="px-2 py-1.5 text-right">Rx Power</th>
+                                  <th className="px-2 py-1.5">สถานะ</th>
+                                  <th className="py-1.5 pl-2 text-right">ดูกราฟ</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-emerald-500/15">
+                                {netLinks.map((lnk, idx) => {
+                                  const res =
+                                    mode === 'FM'
+                                      ? lnk.relaySummary || lnk.fmResult
+                                      : lnk.amResult;
+                                  const dist =
+                                    mode === 'FM' && lnk.relaySummary
+                                      ? lnk.relaySummary.totalDistKm
+                                      : lnk.distanceKm;
+                                  const rxp =
+                                    mode === 'FM' && lnk.relaySummary
+                                      ? Math.min(
+                                          lnk.relaySummary.leg1?.rxPowerDbm ?? -999,
+                                          lnk.relaySummary.leg2?.rxPowerDbm ?? -999
+                                        )
+                                      : res?.rxPowerDbm;
+                                  const pillCls =
+                                    res?.statusCode === 'blocked'
+                                      ? 'text-red-400'
+                                      : res?.statusCode === 'weak'
+                                        ? 'text-amber-400'
+                                        : 'text-emerald-400';
 
-                {/* Optional Station Relay (FM only) */}
-                {mode === 'FM' && relayEnabled && (
-                  <StationCard
-                    role="relay"
-                    station={relay}
-                    onChange={(next) => {
-                      setActiveScenarioId('');
-                      setRelay(next);
-                    }}
-                    radios={presets.radios}
-                    antennas={presets.antennas}
-                    mode={mode}
-                    isPickActive={pickMode === 'relay'}
-                    onTogglePick={() => setPickMode((p) => (p === 'relay' ? null : 'relay'))}
-                    groundElevM={relaySummary?.leg1?.rxGroundM}
-                  />
-                )}
-
-                {/* Swap Stations */}
-                <div className="flex justify-center">
-                  <button
-                    type="button"
-                    onClick={handleSwapStations}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-black/50 px-3 py-0.5 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/15"
-                  >
-                    <ArrowLeftRight className="h-3 w-3" />
-                    สลับ Tx ↔ Rx
-                  </button>
-                </div>
-
-                {/* Station Rx */}
-                <StationCard
-                  role="rx"
-                  station={rx}
-                  onChange={(next) => {
-                    setActiveScenarioId('');
-                    setRx(next);
-                  }}
-                  radios={presets.radios}
-                  antennas={presets.antennas}
-                  mode={mode}
-                  isPickActive={pickMode === 'rx'}
-                  onTogglePick={() => setPickMode((p) => (p === 'rx' ? null : 'rx'))}
-                  groundElevM={isRelayMode ? relaySummary?.leg2?.rxGroundM : fmResult?.rxGroundM}
-                />
-
-                {/* Saved Plans in LocalStorage */}
-                {savedPlans.length > 0 && (
-                  <div className="rounded-lg border border-emerald-500/20 bg-black/35 p-2.5">
-                    <div className="mb-1.5 text-[10px] font-bold tracking-wider text-emerald-400/85 uppercase">
-                      แผนที่บันทึกไว้ ({savedPlans.length})
-                    </div>
-                    <div className="space-y-1">
-                      {savedPlans.map((p) => (
-                        <div
-                          key={p.id}
-                          className="flex items-center justify-between gap-1.5 rounded border border-emerald-500/15 bg-[#060c08]/80 px-2 py-1 text-[10.5px]"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleLoadSavedPlan(p)}
-                            className="min-w-0 flex-1 truncate text-left text-slate-200 hover:text-emerald-300"
-                            title={p.title}
-                          >
-                            {p.title}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setSavedPlans(deleteSavedPlan(p.id))}
-                            className="text-slate-500 hover:text-red-400"
-                            title="ลบแผนนี้"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </TacticalHudCard>
-          </aside>
-        )}
-
-            {/* RIGHT COLUMN: Top HUD Stats + Open Map Window + Bottom Analytics Dock */}
-            <div className="pointer-events-none flex min-w-0 flex-1 flex-col justify-between gap-2">
-              {/* Top Floating HUD Stats Strip */}
-              <div className="pointer-events-auto shrink-0">
-                <SummaryCards
-                  mode={mode}
-                  distanceKm={distanceKm}
-                  bearing={bearing}
-                  freqMHz={freqMHz}
-                  fmResult={fmResult}
-                  relayEnabled={relayEnabled}
-                  relaySummary={relaySummary}
-                  amResult={amResult}
-                  collapsed={isHudStatsCollapsed}
-                  onToggleCollapse={() => setIsHudStatsCollapsed((v) => !v)}
-                />
-              </div>
-
-              {/* Middle Spacer (pass clicks through to Leaflet map) */}
-              <div className="pointer-events-none flex-1" />
-
-              {/* Bottom Floating Analytics Dock */}
-              <section
-                aria-label="กราฟวิเคราะห์การแพร่กระจายคลื่นและ Link Budget"
-                className="pointer-events-auto shrink-0"
-              >
-                <TacticalHudCard className="overflow-hidden" bracketSize="h-3 w-3">
-            {/* Dock Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/20 bg-black/35 px-3 py-1.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBottomTab('chart');
-                    setIsBottomOpen(true);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
-                    bottomTab === 'chart' && isBottomOpen
-                      ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
-                      : 'border-transparent text-slate-400 hover:border-emerald-500/25 hover:text-slate-200'
-                  }`}
-                >
-                  {mode === 'FM' ? (
-                    <>
-                      <Mountain className="h-3.5 w-3.5 text-emerald-400" />
-                      กราฟหน้าตัดภูมิประเทศ
-                    </>
-                  ) : (
-                    <>
-                      <Waves className="h-3.5 w-3.5 text-emerald-400" />
-                      พยากรณ์ความถี่ HF 24 ชม.
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBottomTab('budget');
-                    setIsBottomOpen(true);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
-                    bottomTab === 'budget' && isBottomOpen
-                      ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
-                      : 'border-transparent text-slate-400 hover:border-emerald-500/25 hover:text-slate-200'
-                  }`}
-                >
-                  <Gauge className="h-3.5 w-3.5 text-emerald-400" />
-                  {mode === 'FM' ? 'Link Budget' : 'สรุปคลื่น HF & Skip Zone'}
-                </button>
-
-                {/* Relay Leg Switcher when Relay Mode active */}
-                {isRelayMode && (
-                  <div className="inline-flex rounded border border-cyan-500/35 bg-black/50 p-0.5 text-[10.5px]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveRelayLeg('leg1');
-                        setIsBottomOpen(true);
-                      }}
-                      className={`rounded px-2 py-0.5 font-semibold transition ${
-                        activeRelayLeg === 'leg1'
-                          ? 'bg-cyan-500/25 text-cyan-200'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      ช่วง 1 (Tx→RLY • {relaySummary.leg1?.status})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveRelayLeg('leg2');
-                        setIsBottomOpen(true);
-                      }}
-                      className={`rounded px-2 py-0.5 font-semibold transition ${
-                        activeRelayLeg === 'leg2'
-                          ? 'bg-cyan-500/25 text-cyan-200'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      ช่วง 2 (RLY→Rx • {relaySummary.leg2?.status})
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                {activeResult && (
-                  <span
-                    className={`hidden rounded border px-2 py-0.5 text-[10.5px] font-bold sm:inline-block ${statusBadgeColor}`}
-                  >
-                    {activeResult.status}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setIsBottomOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-0.5 text-[11px] font-medium text-emerald-400 transition hover:border-emerald-400 hover:bg-emerald-500/15"
-                >
-                  {isBottomOpen ? (
-                    <>
-                      พับเก็บ
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    </>
-                  ) : (
-                    <>
-                      ขยายกราฟ
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Collapsible Dock Body */}
-            {isBottomOpen && (
-              <div className="max-h-[34vh] overflow-y-auto px-3 py-2.5 sm:max-h-[38vh]">
-                {bottomTab === 'chart' ? (
-                  mode === 'FM' ? (
-                    <ElevationProfileChart
-                      fmResult={displayedFmResult}
-                      elevationMeta={displayedElevationMeta}
-                      isLoadingElevation={isLoadingElevation}
-                      forceSimulated={forceSimulated}
-                      onToggleSimulated={() => setForceSimulated((v) => !v)}
-                      onRefreshElevation={() => loadElevation(elevCoords, forceSimulated)}
-                    />
-                  ) : (
-                    <AmPropagationChart
-                      amResult={amResult}
-                      freqMHz={freqMHz}
-                      distanceKm={distanceKm}
-                    />
-                  )
-                ) : (
-                  <LinkBudgetPanel
-                    mode={mode}
-                    fmResult={displayedFmResult}
-                    amResult={amResult}
-                    tx={isRelayMode && activeRelayLeg === 'leg2' ? relay : tx}
-                    rx={isRelayMode && activeRelayLeg === 'leg1' ? relay : rx}
-                    txAntenna={isRelayMode && activeRelayLeg === 'leg2' ? relayAntenna : txAntenna}
-                    rxAntenna={isRelayMode && activeRelayLeg === 'leg1' ? relayAntenna : rxAntenna}
-                    distanceKm={isRelayMode ? (activeRelayLeg === 'leg1' ? leg1DistKm : leg2DistKm) : distanceKm}
-                    onApplyRecommendedFreq={(f) => setFreqMHz(f)}
-                  />
-                )}
-              </div>
-            )}
-                </TacticalHudCard>
-              </section>
+                                  return (
+                                    <tr
+                                      key={lnk.rx.id}
+                                      className={`hover:bg-emerald-950/30 ${
+                                        lnk.rx.id === activeRxId ? 'bg-emerald-950/20' : ''
+                                      }`}
+                                    >
+                                      <td className="py-1.5 pr-2 font-medium text-slate-100">
+                                        <span className="font-mono mr-1.5 text-amber-300">R{idx + 1}</span>
+                                        {lnk.rx.name}
+                                      </td>
+                                      <td className="font-mono px-2 py-1.5 text-right text-slate-200">
+                                        {dist.toFixed(1)} กม.
+                                      </td>
+                                      <td className="font-mono px-2 py-1.5 text-center text-slate-300">
+                                        {lnk.bearing.azimuth.toFixed(1)}° ({lnk.bearing.cardinalEn})
+                                      </td>
+                                      <td className="font-mono px-2 py-1.5 text-right text-slate-200">
+                                        {Number.isFinite(rxp) ? `${rxp.toFixed(1)} dBm` : '—'}
+                                      </td>
+                                      <td className={`px-2 py-1.5 font-bold ${pillCls}`}>
+                                        {res?.status || '—'}
+                                      </td>
+                                      <td className="py-1.5 pl-2 text-right">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setActiveRxId(lnk.rx.id);
+                                            setBottomTab('chart');
+                                          }}
+                                          className="rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-300 hover:bg-emerald-500/30"
+                                        >
+                                          วิเคราะห์
+                                        </button>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : bottomTab === 'chart' ? (
+                          mode === 'FM' ? (
+                            <ElevationProfileChart
+                              fmResult={displayedFmResult}
+                              elevationMeta={displayedElevMeta}
+                              isLoadingElevation={isLoadingElevation}
+                              forceSimulated={forceSimulated}
+                              onToggleSimulated={() => setForceSimulated((v) => !v)}
+                              onRefreshElevation={handleForceRefreshElevation}
+                            />
+                          ) : (
+                            <AmPropagationChart
+                              amResult={activeLink.amResult}
+                              freqMHz={freqMHz}
+                              distanceKm={activeLink.distanceKm}
+                            />
+                          )
+                        ) : (
+                          <LinkBudgetPanel
+                            mode={mode}
+                            fmResult={displayedFmResult}
+                            amResult={activeLink.amResult}
+                            tx={
+                              isRelayActive && activeRelayLeg === 'leg2'
+                                ? relayStation
+                                : activeLink.tx
+                            }
+                            rx={
+                              isRelayActive && activeRelayLeg === 'leg1'
+                                ? relayStation
+                                : activeLink.rx
+                            }
+                            txAntenna={
+                              isRelayActive && activeRelayLeg === 'leg2'
+                                ? activeLink.rlyAnt
+                                : activeLink.txAnt
+                            }
+                            rxAntenna={
+                              isRelayActive && activeRelayLeg === 'leg1'
+                                ? activeLink.rlyAnt
+                                : activeLink.rxAnt
+                            }
+                            distanceKm={
+                              isRelayActive
+                                ? activeRelayLeg === 'leg1'
+                                  ? activeLink.relaySummary.leg1DistKm
+                                  : activeLink.relaySummary.leg2DistKm
+                                : activeLink.distanceKm
+                            }
+                            onApplyRecommendedFreq={(f) => setFreqMHz(f)}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </TacticalHudCard>
+                </section>
+              )}
             </div>
           </div>
         </div>
@@ -1445,30 +1722,19 @@ export default function App() {
         />
       </div>
 
-      {/* Print-Friendly A4 PDF Report with Tactical Map + Embedded Vector SVG Chart */}
+      {/* Print-Friendly A4 PDF Report with Multi-Station Tactical Route Map + Vector Charts */}
       <PrintReport
         mode={mode}
         freqMHz={freqMHz}
-        tx={tx}
-        rx={rx}
-        relay={relay}
-        relayEnabled={relayEnabled}
-        txMgrs={txMgrs}
-        rxMgrs={rxMgrs}
-        relayMgrs={relayMgrs}
-        txRadio={txRadio}
-        rxRadio={rxRadio}
-        relayRadio={relayRadio}
-        txAntenna={txAntenna}
-        rxAntenna={rxAntenna}
-        relayAntenna={relayAntenna}
-        distanceKm={distanceKm}
-        bearing={bearing}
-        fmResult={fmResult}
-        relaySummary={relaySummary}
+        stations={stations}
+        txStation={txStation}
+        relayStation={relayStation}
+        stationMgrsMap={stationMgrsMap}
+        radios={presets.radios}
+        antennas={presets.antennas}
+        netLinks={netLinks}
+        activeLink={activeLink}
         clutterProfile={clutterProfile}
-        amResult={amResult}
-        elevationMeta={elevationData}
         printTileStyle={printTileStyle}
       />
     </>
