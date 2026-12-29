@@ -1,5 +1,7 @@
+import PrintMapView from './PrintMapView';
+
 /**
- * Dedicated Print-Friendly PDF Report (A4) with embedded Vector SVG Chart (Elevation Profile / AM 24h)
+ * Dedicated Print-Friendly PDF Report (A4) with Tactical Route Map + Vector SVG Charts
  */
 function PrintFmSvgChart({ fmResult, title }) {
   const profile = fmResult?.profile || [];
@@ -180,8 +182,10 @@ export default function PrintReport({
   relayMgrs,
   txRadio,
   rxRadio,
+  relayRadio,
   txAntenna,
   rxAntenna,
+  relayAntenna,
   distanceKm,
   bearing,
   fmResult,
@@ -189,6 +193,7 @@ export default function PrintReport({
   clutterProfile,
   amResult,
   elevationMeta,
+  printTileStyle = 'osm',
 }) {
   const nowStr = new Date().toLocaleString('th-TH', {
     dateStyle: 'long',
@@ -257,9 +262,27 @@ export default function PrintReport({
         </div>
       </div>
 
-      {/* Station Comparison Table */}
+      {/* Section 1: Tactical Route Map */}
+      <div className="print-break-avoid mb-3">
+        <h2 className="mb-1.5 text-sm font-bold text-slate-900">
+          1. แผนที่แนวการติดต่อสื่อสาร (Tactical Route Map)
+        </h2>
+        <PrintMapView
+          tx={tx}
+          rx={rx}
+          relay={relay}
+          relayEnabled={relayEnabled}
+          mode={mode}
+          fmResult={fmResult}
+          relaySummary={relaySummary}
+          amResult={amResult}
+          tileStyle={printTileStyle}
+        />
+      </div>
+
+      {/* Section 2: Station Comparison Table */}
       <div className="print-break-avoid mb-4">
-        <h2 className="mb-1.5 text-sm font-bold text-slate-900">1. ข้อมูลสถานีวิทยุและพิกัดภูมิศาสตร์</h2>
+        <h2 className="mb-1.5 text-sm font-bold text-slate-900">2. ข้อมูลสถานีวิทยุและพิกัดภูมิศาสตร์</h2>
         <table className="w-full border-collapse border border-slate-300 text-xs">
           <thead>
             <tr className="bg-slate-100 text-left">
@@ -306,7 +329,9 @@ export default function PrintReport({
                 {txRadio.shortName} ({tx.powerW} W)
               </td>
               {isRelayMode && (
-                <td className="border border-slate-300 px-2 py-1">Relay ({relay.powerW} W)</td>
+                <td className="border border-slate-300 px-2 py-1">
+                  {relayRadio ? `${relayRadio.shortName} (${relay.powerW} W)` : `Relay (${relay.powerW} W)`}
+                </td>
               )}
               <td className="border border-slate-300 px-2 py-1">
                 {rxRadio.shortName} ({rx.rxSensitivityDbm} dBm)
@@ -318,7 +343,9 @@ export default function PrintReport({
                 {txAntenna.shortName} • {tx.antHeightM} ม.
               </td>
               {isRelayMode && (
-                <td className="border border-slate-300 px-2 py-1">สูง {relay.antHeightM} ม.</td>
+                <td className="border border-slate-300 px-2 py-1">
+                  {relayAntenna ? `${relayAntenna.shortName} • ${relay.antHeightM} ม.` : `สูง ${relay.antHeightM} ม.`}
+                </td>
               )}
               <td className="border border-slate-300 px-2 py-1">
                 {rxAntenna.shortName} • {rx.antHeightM} ม.
@@ -331,7 +358,7 @@ export default function PrintReport({
       {/* Embedded Vector Chart */}
       <div className="mb-3">
         <h2 className="mb-1.5 text-sm font-bold text-slate-900">
-          2. กราฟวิเคราะห์การแพร่กระจายคลื่นและ Link Budget
+          3. กราฟวิเคราะห์การแพร่กระจายคลื่นและ Link Budget
         </h2>
         {mode === 'FM' && !isRelayMode && fmResult && (
           <PrintFmSvgChart
@@ -430,7 +457,7 @@ export default function PrintReport({
       {activeResult && (
         <div className="print-break-avoid rounded-lg border border-slate-400 bg-slate-50 p-3 text-xs">
           <div className="mb-1 text-sm font-bold text-slate-950">
-            3. สรุปสถานะและข้อเสนอแนะเชิงยุทธวิธี: {activeResult.status}
+            4. สรุปสถานะและข้อเสนอแนะเชิงยุทธวิธี: {activeResult.status}
           </div>
           <p className="mb-1 text-slate-800">
             <strong>ผลการวิเคราะห์:</strong> {activeResult.statusReason}

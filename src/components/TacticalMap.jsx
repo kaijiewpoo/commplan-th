@@ -152,6 +152,8 @@ export default function TacticalMap({
   amResult,
   landmarks,
   pickMode,
+  baseLayerKey,
+  onChangeBaseLayer,
   onMoveStation,
   onMoveStationEnd,
   onClearPickMode,
@@ -167,7 +169,6 @@ export default function TacticalMap({
   const pickModeRef = useRef(pickMode);
   const callbacksRef = useRef({ onMoveStation, onMoveStationEnd, onClearPickMode });
 
-  const [baseLayerKey, setBaseLayerKey] = useState('osm_tactical');
   const [cursorCoords, setCursorCoords] = useState(null);
 
   pickModeRef.current = pickMode;
@@ -563,7 +564,7 @@ export default function TacticalMap({
       )}
 
       {/* Floating Right Map Controls: Search + Layers + Zoom + Cursor MGRS */}
-      <div className="pointer-events-auto fixed top-[220px] right-3 z-[1060] flex flex-col items-end gap-2 lg:top-[152px]">
+      <div className="pointer-events-auto fixed top-1/2 right-3 z-[1115] flex -translate-y-1/2 flex-col items-end gap-2 lg:top-[152px] lg:translate-y-0">
         {/* Thailand Place Search Box */}
         <PlaceSearchBox
           landmarks={landmarks}
@@ -582,7 +583,7 @@ export default function TacticalMap({
             <button
               key={key}
               type="button"
-              onClick={() => setBaseLayerKey(key)}
+              onClick={() => onChangeBaseLayer(key)}
               className={`rounded px-2 py-1 text-right text-[11px] font-medium transition ${
                 baseLayerKey === key
                   ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-300'

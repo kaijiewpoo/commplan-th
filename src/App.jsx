@@ -25,6 +25,7 @@ import {
   Trash2,
   Globe,
   FileCode2,
+  Loader2,
 } from 'lucide-react';
 import presets from './data/presets.json';
 import {
@@ -54,6 +55,7 @@ import ElevationProfileChart from './components/ElevationProfileChart';
 import AmPropagationChart from './components/AmPropagationChart';
 import LinkBudgetPanel from './components/LinkBudgetPanel';
 import PrintReport from './components/PrintReport';
+import { computePrintMapLayout, preloadPrintMapTiles } from './components/PrintMapView';
 import UserGuideModal from './components/UserGuideModal';
 
 function buildStationState(presetStation) {
@@ -162,9 +164,11 @@ export default function App() {
   const [spaceWeather, setSpaceWeather] = useState(null);
   const [useLiveSpaceWeather, setUseLiveSpaceWeather] = useState(true);
 
-  // Saved Plans & Share Toast
+  // Saved Plans, Map Base Layer & Share/Print state
   const [savedPlans, setSavedPlans] = useState(() => loadSavedPlans());
   const [shareCopied, setShareCopied] = useState(false);
+  const [baseLayerKey, setBaseLayerKey] = useState('osm_tactical');
+  const [isPreparingPdf, setIsPreparingPdf] = useState(false);
 
   // Floating HUD Panel States
   const [isControlOpen, setIsControlOpen] = useState(() =>
@@ -196,6 +200,10 @@ export default function App() {
   const rxRadio = useMemo(
     () => presets.radios.find((r) => r.id === rx.radioId) || presets.radios[0],
     [rx.radioId]
+  );
+  const relayRadio = useMemo(
+    () => presets.radios.find((r) => r.id === relay.radioId) || presets.radios[0],
+    [relay.radioId]
   );
   const txAntenna = useMemo(
     () => presets.antennas.find((a) => a.id === tx.antennaId) || presets.antennas[0],
@@ -685,8 +693,26 @@ export default function App() {
     });
   };
 
-  const handlePrintPdf = () => {
-    window.print();
+  const printTileStyle = baseLayerKey === 'topo_tactical' ? 'topo' : 'osm';
+
+  const handlePrintPdf = async () => {
+    setIsPreparingPdf(true);
+    try {
+      const layout = computePrintMapLayout({
+        tx,
+        rx,
+        relay,
+        relayEnabled,
+        mode,
+        amResult,
+        tileStyle: printTileStyle,
+      });
+      await preloadPrintMapTiles(layout, 2600);
+    } finally {
+      setIsPreparingPdf(false);
+      // Allow React to settle before opening print dialog
+      requestAnimationFrame(() => window.print());
+    }
   };
 
   const freqPresets = mode === 'FM' ? presets.fmFrequencyPresets : presets.amFrequencyPresets;
@@ -714,8 +740,6 @@ export default function App() {
         ? 'border-amber-400/50 bg-amber-950/50 text-amber-400'
         : 'border-emerald-400/50 bg-emerald-950/50 text-emerald-400';
 
-  const rightPanelsLeftClass = isControlOpen ? 'left-3 lg:left-[356px]' : 'left-3';
-
   return (
     <>
       <div className="no-print relative h-screen w-screen overflow-hidden bg-[#050a07] text-slate-100">
@@ -733,6 +757,8 @@ export default function App() {
           amResult={amResult}
           landmarks={presets.thailandLandmarks}
           pickMode={pickMode}
+          baseLayerKey={baseLayerKey}
+          onChangeBaseLayer={setBaseLayerKey}
           onMoveStation={handleMoveStation}
           onMoveStationEnd={handleMoveStationEnd}
           onClearPickMode={() => setPickMode(null)}
@@ -745,171 +771,160 @@ export default function App() {
           className="hud-scanlines pointer-events-none absolute inset-0 z-[500] shadow-[inset_0_0_90px_rgba(0,0,0,0.55)]"
         />
 
-        {/* TOP FLOATING COMMAND HEADER */}
-        <header className="pointer-events-none fixed top-2.5 right-3 left-3 z-[1120]">
-          <TacticalHudCard className="pointer-events-auto px-3 py-1.5" bracketSize="h-2.5 w-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {/* Brand + Control Drawer Toggle */}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsControlOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-1 text-xs font-semibold text-emerald-400 transition hover:border-emerald-400 hover:bg-emerald-500/25"
-                  title={isControlOpen ? 'พับเก็บแผงควบคุมสถานี' : 'เปิดแผงควบคุมสถานี'}
-                >
-                  {isControlOpen ? (
-                    <PanelLeftClose className="h-3.5 w-3.5" />
-                  ) : (
-                    <PanelLeftOpen className="h-3.5 w-3.5" />
-                  )}
-                  <span className="hidden sm:inline">ควบคุม</span>
-                </button>
-
+        {/* RESPONSIVE FULL-SCREEN FLOATING HUD GRID (zero overlap on any screen size) */}
+        <div className="pointer-events-none fixed inset-0 z-[1100] flex flex-col gap-2 p-2.5">
+          {/* Row 1: Top Floating Command Header */}
+          <header className="pointer-events-none shrink-0">
+            <TacticalHudCard className="pointer-events-auto px-3 py-1.5" bracketSize="h-2.5 w-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* Brand + Control Drawer Toggle */}
                 <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded border border-emerald-400/50 bg-emerald-500/15 text-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.3)]">
-                    <Radio className="h-4 w-4" />
-                  </div>
-                  <div className="leading-tight">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-sm font-bold tracking-wider text-slate-100">
-                        COMMPLAN TH
-                      </span>
-                      <span className="hidden rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-widest text-emerald-400 xl:inline">
-                        ATAK HUD v2
-                      </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsControlOpen((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-1 text-xs font-semibold text-emerald-400 transition hover:border-emerald-400 hover:bg-emerald-500/25"
+                    title={isControlOpen ? 'พับเก็บแผงควบคุมสถานี' : 'เปิดแผงควบคุมสถานี'}
+                  >
+                    {isControlOpen ? (
+                      <PanelLeftClose className="h-3.5 w-3.5" />
+                    ) : (
+                      <PanelLeftOpen className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden sm:inline">ควบคุม</span>
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-7 w-7 items-center justify-center rounded border border-emerald-400/50 bg-emerald-500/15 text-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.3)]">
+                      <Radio className="h-4 w-4" />
+                    </div>
+                    <div className="leading-tight">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-sm font-bold tracking-wider text-slate-100">
+                          COMMPLAN TH
+                        </span>
+                        <span className="hidden rounded border border-emerald-500/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-widest text-emerald-400 xl:inline">
+                          ATAK HUD v2
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Center: Mode Switcher + Scenario Selector */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <div className="inline-flex rounded border border-emerald-500/30 bg-black/50 p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchMode('FM')}
-                    className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
-                      mode === 'FM'
-                        ? 'bg-emerald-500/25 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)] ring-1 ring-emerald-400/60'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    FM (VHF/UHF)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchMode('AM')}
-                    className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
-                      mode === 'AM'
-                        ? 'bg-emerald-500/25 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)] ring-1 ring-emerald-400/60'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    AM (HF/NVIS)
-                  </button>
-                </div>
+                {/* Center: Mode Switcher + Scenario Selector */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="inline-flex rounded border border-emerald-500/30 bg-black/50 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchMode('FM')}
+                      className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
+                        mode === 'FM'
+                          ? 'bg-emerald-500/25 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)] ring-1 ring-emerald-400/60'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      FM (VHF/UHF)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchMode('AM')}
+                      className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
+                        mode === 'AM'
+                          ? 'bg-emerald-500/25 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)] ring-1 ring-emerald-400/60'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      AM (HF/NVIS)
+                    </button>
+                  </div>
 
-                {/* Quick Thailand Scenario Dropdown */}
-                <div className="hidden items-center gap-1 rounded border border-emerald-500/25 bg-black/45 px-2 py-1 lg:flex">
-                  <MapPinned className="h-3.5 w-3.5 text-emerald-400" />
-                  <select
-                    aria-label="เลือกสถานการณ์จำลองในไทย"
-                    value={activeScenarioId}
-                    onChange={(e) => handleSelectScenario(e.target.value)}
-                    className="max-w-[230px] bg-transparent text-[11px] font-medium text-slate-100 outline-none"
-                  >
-                    <option value="" className="bg-[#0a120d] text-slate-400">
-                      — พิกัดกำหนดเอง —
-                    </option>
-                    {presets.thailandScenarios.map((sc) => (
-                      <option key={sc.id} value={sc.id} className="bg-[#0a120d] text-slate-100">
-                        {sc.name}
+                  {/* Quick Thailand Scenario Dropdown */}
+                  <div className="hidden items-center gap-1 rounded border border-emerald-500/25 bg-black/45 px-2 py-1 lg:flex">
+                    <MapPinned className="h-3.5 w-3.5 text-emerald-400" />
+                    <select
+                      aria-label="เลือกสถานการณ์จำลองในไทย"
+                      value={activeScenarioId}
+                      onChange={(e) => handleSelectScenario(e.target.value)}
+                      className="max-w-[230px] bg-transparent text-[11px] font-medium text-slate-100 outline-none"
+                    >
+                      <option value="" className="bg-[#0a120d] text-slate-400">
+                        — พิกัดกำหนดเอง —
                       </option>
-                    ))}
-                  </select>
+                      {presets.thailandScenarios.map((sc) => (
+                        <option key={sc.id} value={sc.id} className="bg-[#0a120d] text-slate-100">
+                          {sc.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Right: Guide + Share + KML + CSV + Print PDF */}
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsGuideOpen(true)}
+                    className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-950/40 px-2 py-1 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20"
+                    title="เปิดคู่มือแนะนำการใช้งาน"
+                  >
+                    <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
+                    <span className="hidden md:inline">คู่มือ</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSharePlan}
+                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
+                    title="คัดลอกลิงก์แชร์แผนการสื่อสาร"
+                  >
+                    {shareCopied ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : (
+                      <Share2 className="h-3.5 w-3.5 text-emerald-400" />
+                    )}
+                    <span className="hidden md:inline">{shareCopied ? 'คัดลอกแล้ว' : 'แชร์ลิงก์'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportKml}
+                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
+                    title="ส่งออกไฟล์ KML สำหรับ ATAK / Google Earth"
+                  >
+                    <FileCode2 className="h-3.5 w-3.5 text-emerald-400" />
+                    <span className="hidden sm:inline">KML</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
+                    title="ส่งออกรายงานแผนการสื่อสารเป็นไฟล์ CSV"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-400" />
+                    <span className="hidden sm:inline">CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintPdf}
+                    disabled={isPreparingPdf}
+                    className="inline-flex items-center gap-1 rounded border border-emerald-400/45 bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-60"
+                    title="พิมพ์รายงานแบบ Print-friendly PDF (A4 พร้อมแผนที่และกราฟ)"
+                  >
+                    {isPreparingPdf ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Printer className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden sm:inline">{isPreparingPdf ? 'เตรียมแผนที่...' : 'PDF'}</span>
+                  </button>
                 </div>
               </div>
+            </TacticalHudCard>
+          </header>
 
-              {/* Right: Guide + Share + KML + CSV + Print PDF */}
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setIsGuideOpen(true)}
-                  className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-950/40 px-2 py-1 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400 hover:bg-emerald-500/20"
-                  title="เปิดคู่มือแนะนำการใช้งาน"
-                >
-                  <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="hidden md:inline">คู่มือ</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSharePlan}
-                  className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
-                  title="คัดลอกลิงก์แชร์แผนการสื่อสาร"
-                >
-                  {shareCopied ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                  ) : (
-                    <Share2 className="h-3.5 w-3.5 text-emerald-400" />
-                  )}
-                  <span className="hidden md:inline">{shareCopied ? 'คัดลอกแล้ว' : 'แชร์ลิงก์'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportKml}
-                  className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
-                  title="ส่งออกไฟล์ KML สำหรับ ATAK / Google Earth"
-                >
-                  <FileCode2 className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">KML</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
-                  title="ส่งออกรายงานแผนการสื่อสารเป็นไฟล์ CSV"
-                >
-                  <Download className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">CSV</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handlePrintPdf}
-                  className="inline-flex items-center gap-1 rounded border border-emerald-400/45 bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
-                  title="พิมพ์รายงานแบบ Print-friendly PDF (A4 พร้อมกราฟ)"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">PDF</span>
-                </button>
-              </div>
-            </div>
-          </TacticalHudCard>
-        </header>
-
-        {/* FLOATING HUD STATS STRIP */}
-        <div
-          className={`pointer-events-none fixed top-[60px] right-3 z-[1080] transition-all duration-200 ${rightPanelsLeftClass}`}
-        >
-          <div className="pointer-events-auto">
-            <SummaryCards
-              mode={mode}
-              distanceKm={distanceKm}
-              bearing={bearing}
-              freqMHz={freqMHz}
-              fmResult={fmResult}
-              relayEnabled={relayEnabled}
-              relaySummary={relaySummary}
-              amResult={amResult}
-              collapsed={isHudStatsCollapsed}
-              onToggleCollapse={() => setIsHudStatsCollapsed((v) => !v)}
-            />
-          </div>
-        </div>
-
-        {/* LEFT FLOATING CONTROL PANEL */}
-        {isControlOpen && (
-          <aside className="fixed top-[60px] bottom-3 left-3 z-[1110] flex w-[332px] max-w-[calc(100vw-24px)] flex-col">
-            <TacticalHudCard className="flex h-full flex-col overflow-hidden" bracketSize="h-3 w-3">
+          {/* Row 2: Main Split Area (Left Control Drawer + Right HUD Stats / Open Map / Bottom Dock) */}
+          <div className="pointer-events-none flex min-h-0 flex-1 gap-2.5">
+            {/* LEFT FLOATING CONTROL PANEL */}
+            {isControlOpen && (
+              <aside className="pointer-events-auto flex h-full w-[328px] max-w-[85vw] shrink-0 flex-col">
+                <TacticalHudCard className="flex h-full flex-col overflow-hidden" bracketSize="h-3 w-3">
               {/* Drawer Header */}
               <div className="flex shrink-0 items-center justify-between border-b border-emerald-500/25 bg-black/35 px-3 py-2">
                 <div className="flex items-center gap-1.5">
@@ -1247,12 +1262,33 @@ export default function App() {
           </aside>
         )}
 
-        {/* BOTTOM FLOATING ANALYTICS DOCK */}
-        <section
-          aria-label="กราฟวิเคราะห์การแพร่กระจายคลื่นและ Link Budget"
-          className={`pointer-events-none fixed right-3 bottom-3 z-[1090] transition-all duration-200 ${rightPanelsLeftClass}`}
-        >
-          <TacticalHudCard className="pointer-events-auto overflow-hidden" bracketSize="h-3 w-3">
+            {/* RIGHT COLUMN: Top HUD Stats + Open Map Window + Bottom Analytics Dock */}
+            <div className="pointer-events-none flex min-w-0 flex-1 flex-col justify-between gap-2">
+              {/* Top Floating HUD Stats Strip */}
+              <div className="pointer-events-auto shrink-0">
+                <SummaryCards
+                  mode={mode}
+                  distanceKm={distanceKm}
+                  bearing={bearing}
+                  freqMHz={freqMHz}
+                  fmResult={fmResult}
+                  relayEnabled={relayEnabled}
+                  relaySummary={relaySummary}
+                  amResult={amResult}
+                  collapsed={isHudStatsCollapsed}
+                  onToggleCollapse={() => setIsHudStatsCollapsed((v) => !v)}
+                />
+              </div>
+
+              {/* Middle Spacer (pass clicks through to Leaflet map) */}
+              <div className="pointer-events-none flex-1" />
+
+              {/* Bottom Floating Analytics Dock */}
+              <section
+                aria-label="กราฟวิเคราะห์การแพร่กระจายคลื่นและ Link Budget"
+                className="pointer-events-auto shrink-0"
+              >
+                <TacticalHudCard className="overflow-hidden" bracketSize="h-3 w-3">
             {/* Dock Header */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/20 bg-black/35 px-3 py-1.5">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1395,8 +1431,11 @@ export default function App() {
                 )}
               </div>
             )}
-          </TacticalHudCard>
-        </section>
+                </TacticalHudCard>
+              </section>
+            </div>
+          </div>
+        </div>
 
         {/* Built-in Tactical User Guide Modal */}
         <UserGuideModal
@@ -1406,7 +1445,7 @@ export default function App() {
         />
       </div>
 
-      {/* Print-Friendly A4 PDF Report with Embedded Vector SVG Chart */}
+      {/* Print-Friendly A4 PDF Report with Tactical Map + Embedded Vector SVG Chart */}
       <PrintReport
         mode={mode}
         freqMHz={freqMHz}
@@ -1419,8 +1458,10 @@ export default function App() {
         relayMgrs={relayMgrs}
         txRadio={txRadio}
         rxRadio={rxRadio}
+        relayRadio={relayRadio}
         txAntenna={txAntenna}
         rxAntenna={rxAntenna}
+        relayAntenna={relayAntenna}
         distanceKm={distanceKm}
         bearing={bearing}
         fmResult={fmResult}
@@ -1428,6 +1469,7 @@ export default function App() {
         clutterProfile={clutterProfile}
         amResult={amResult}
         elevationMeta={elevationData}
+        printTileStyle={printTileStyle}
       />
     </>
   );
