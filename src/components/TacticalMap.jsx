@@ -114,6 +114,7 @@ export default function TacticalMap({
   const mapRef = useRef(null);
   const tileLayerRef = useRef(null);
   const markersMapRef = useRef(new Map());
+  const draggingIdRef = useRef(null);
   const overlaysRef = useRef(null);
 
   const mapActionRef = useRef(mapAction);
@@ -247,55 +248,82 @@ export default function TacticalMap({
       }
     }
 
-    // Create or update markers
+    // Create or update markers (NEVER reset icon/latlng on a marker mid-drag!)
     for (const st of stations) {
       const labelText =
         st.role === 'tx' ? 'TX' : st.role === 'relay' ? 'RLY' : rxLabels.get(st.id) || 'RX';
       const isSelected = st.id === activeRxId;
-      const icon = createStationMarkerIcon(st, labelText, isSelected, symbolTheme);
+      const iconKey = `${st.role}|${st.symbolType || ''}|${st.echelon || 'none'}|${labelText}|${isSelected}|${symbolTheme}`;
 
       let marker = markers.get(st.id);
       if (!marker) {
+        const icon = createStationMarkerIcon(st, labelText, isSelected, symbolTheme);
         marker = L.marker([st.lat, st.lon], {
           draggable: true,
           icon,
           zIndexOffset: st.role === 'tx' ? 620 : st.role === 'relay' ? 590 : 550,
         }).addTo(map);
+        marker._milIconKey = iconKey;
 
         const stationId = st.id;
+        marker.on('dragstart', () => {
+          draggingIdRef.current = stationId;
+        });
         marker.on('drag', (e) => {
           const { lat, lng } = e.target.getLatLng();
           callbacksRef.current.onDragStation(stationId, Number(lat.toFixed(6)), Number(lng.toFixed(6)));
         });
         marker.on('dragend', (e) => {
+          draggingIdRef.current = null;
           const { lat, lng } = e.target.getLatLng();
           callbacksRef.current.onDragStationEnd(stationId, Number(lat.toFixed(6)), Number(lng.toFixed(6)));
         });
-        marker.on('click', () => {
+        marker.on('click', (e) => {
+          if (mapActionRef.current) {
+            const { lat, lng } = e.latlng;
+            callbacksRef.current.onMapPlaceAction(
+              mapActionRef.current,
+              Number(lat.toFixed(6)),
+              Number(lng.toFixed(6))
+            );
+            return;
+          }
           callbacksRef.current.onSelectStation(stationId);
         });
 
         markers.set(st.id, marker);
       } else {
-        marker.setLatLng([st.lat, st.lon]);
-        marker.setIcon(icon);
+        // Skip DOM mutations on the marker actively being dragged so Leaflet keeps 60fps smooth drag!
+        if (draggingIdRef.current !== st.id) {
+          const cur = marker.getLatLng();
+          if (Math.abs(cur.lat - st.lat) > 1e-6 || Math.abs(cur.lng - st.lon) > 1e-6) {
+            marker.setLatLng([st.lat, st.lon]);
+          }
+          if (marker._milIconKey !== iconKey) {
+            marker.setIcon(createStationMarkerIcon(st, labelText, isSelected, symbolTheme));
+            marker._milIconKey = iconKey;
+          }
+        }
       }
 
-      const roleColor =
-        st.role === 'tx' ? '#34d399' : st.role === 'relay' ? '#22d3ee' : '#fbbf24';
-      const roleThai =
-        st.role === 'tx' ? 'แม่ข่าย (TX)' : st.role === 'relay' ? 'ทวนสัญญาณ (RLY)' : 'ลูกข่าย (RX)';
+      // Update popup only when not actively dragging
+      if (draggingIdRef.current !== st.id) {
+        const roleColor =
+          st.role === 'tx' ? '#34d399' : st.role === 'relay' ? '#22d3ee' : '#fbbf24';
+        const roleThai =
+          st.role === 'tx' ? 'แม่ข่าย (TX)' : st.role === 'relay' ? 'ทวนสัญญาณ (RLY)' : 'ลูกข่าย (RX)';
 
-      marker.bindPopup(`
-        <div style="min-width:195px;font-size:12px;">
-          <div style="font-weight:700;color:${roleColor};margin-bottom:4px;">${roleThai}: ${st.name}</div>
-          <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#e2e8f0;letter-spacing:0.04em;">
-            LAT/LON: ${st.lat.toFixed(5)}, ${st.lon.toFixed(5)}<br/>
-            MGRS: <span style="color:${roleColor};">${latLonToMgrs(st.lat, st.lon)}</span>
+        marker.bindPopup(`
+          <div style="min-width:195px;font-size:12px;">
+            <div style="font-weight:700;color:${roleColor};margin-bottom:4px;">${roleThai}: ${st.name}</div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#e2e8f0;letter-spacing:0.04em;">
+              LAT/LON: ${st.lat.toFixed(5)}, ${st.lon.toFixed(5)}<br/>
+              MGRS: <span style="color:${roleColor};">${latLonToMgrs(st.lat, st.lon)}</span>
+            </div>
+            <div style="margin-top:4px;color:#94a3b8;font-size:10.5px;">ลากหมุดเพื่อย้ายตำแหน่งได้ทันที</div>
           </div>
-          <div style="margin-top:4px;color:#94a3b8;font-size:10.5px;">ลากหมุดเพื่อย้ายตำแหน่งได้ทันที</div>
-        </div>
-      `);
+        `);
+      }
     }
   }, [stations, activeRxId, symbolTheme]);
 
@@ -339,7 +367,18 @@ export default function TacticalMap({
       ).addTo(overlays);
 
       if (rxId) {
-        line.on('click', () => callbacksRef.current.onSelectStation(rxId));
+        line.on('click', (e) => {
+          if (mapActionRef.current) {
+            const { lat, lng } = e.latlng;
+            callbacksRef.current.onMapPlaceAction(
+              mapActionRef.current,
+              Number(lat.toFixed(6)),
+              Number(lng.toFixed(6))
+            );
+            return;
+          }
+          callbacksRef.current.onSelectStation(rxId);
+        });
       }
 
       if (labelText) {
