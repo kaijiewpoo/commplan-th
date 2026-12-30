@@ -10,6 +10,8 @@ export function exportCommPlanCsv({
   netLinks,
   activeLink,
   clutterProfile,
+  ceoi = null,
+  coverageData = null,
 }) {
   const now = new Date();
   const timestamp = now.toLocaleString('th-TH', {
@@ -24,21 +26,36 @@ export function exportCommPlanCsv({
   };
 
   const rows = [
-    ['รายงานแผนการติดต่อสื่อสารวิทยุ (CommPlan TH)', '', '', '', '', '', ''],
-    ['วัน-เวลาที่จัดทำรายงาน', timestamp, '', '', '', '', ''],
-    ['โหมดการสื่อสาร', mode === 'FM' ? 'FM (VHF/UHF Line of Sight)' : 'AM (HF/NVIS/Skywave)', '', '', '', '', ''],
-    ['ความถี่ใช้งาน (MHz)', `${freqMHz.toFixed(3)}`, '', '', '', '', ''],
-    ['จำนวนสถานีทั้งหมด', `${stations.length} สถานี`, '', '', '', '', ''],
-    mode === 'FM' ? ['สภาพแวดล้อม (Clutter Loss)', clutterProfile?.label || '0 dB', '', '', '', '', ''] : [],
-    [],
-    ['--- 1. รายชื่อสถานีวิทยุทั้งหมด ---', '', '', '', '', '', ''],
-    ['บทบาท', 'ชื่อสถานี', 'พิกัด WGS84 (Lat, Lon)', 'พิกัด MGRS', 'กำลังส่ง (Watt)', 'รูปแบบสายอากาศ', 'ความสูงเสา (ม.) / Cable (dB)'],
+    ['รายงานแผนการติดต่อสื่อสารวิทยุ (CommPlan TH)', '', '', '', '', '', '', ''],
+    ['วัน-เวลาที่จัดทำรายงาน', timestamp, '', '', '', '', '', ''],
+    ['โหมดการสื่อสาร', mode === 'FM' ? 'FM (VHF/UHF Line of Sight)' : 'AM (HF/NVIS/Skywave)', '', '', '', '', '', ''],
+    ['ความถี่หลัก (MHz)', `${freqMHz.toFixed(3)}`, '', '', '', '', '', ''],
+    ['จำนวนสถานีทั้งหมด', `${stations.length} สถานี`, '', '', '', '', '', ''],
+    mode === 'FM' ? ['สภาพแวดล้อม (Clutter Loss)', clutterProfile?.label || '0 dB', '', '', '', '', '', ''] : [],
   ];
+
+  if (ceoi && (ceoi.missionName || ceoi.unitName || ceoi.altFreqMHz || ceoi.emergencyFreqMHz || ceoi.toneCode || ceoi.authNote)) {
+    rows.push(
+      [],
+      ['--- แผนความถี่และคำสั่งการสื่อสาร (CEOI / SOI) ---', '', '', '', '', '', '', ''],
+      ['ชื่อภารกิจ / แผนปฏิบัติการ', ceoi.missionName || '-', 'หน่วยรับผิดชอบ', ceoi.unitName || '-'],
+      ['ชื่อข่ายสื่อสาร (Net)', ceoi.netName || '-', 'โทน (CTCSS/DCS)', ceoi.toneCode || '-'],
+      ['ความถี่สำรอง (MHz)', ceoi.altFreqMHz || '-', 'ความถี่ฉุกเฉิน (MHz)', ceoi.emergencyFreqMHz || '-'],
+      ['ตารางรายงานตัว (Check-in)', ceoi.checkInSchedule || '-', 'หมายเหตุ / คำสั่ง', ceoi.authNote || '-']
+    );
+  }
+
+  rows.push(
+    [],
+    ['--- 1. รายชื่อสถานีวิทยุทั้งหมด ---', '', '', '', '', '', '', ''],
+    ['บทบาท', 'นามเรียกขาน (Callsign)', 'ชื่อสถานี', 'พิกัด WGS84 (Lat, Lon)', 'พิกัด MGRS', 'กำลังส่ง (Watt)', 'รูปแบบสายอากาศ', 'ความสูงเสา (ม.) / Cable (dB)']
+  );
 
   for (const st of stations) {
     const a = antennas.find((item) => item.id === st.antennaId);
     rows.push([
       roleLabel[st.role] || st.role,
+      ceoi?.callsigns?.[st.id] || '',
       st.name,
       `${st.lat.toFixed(6)}, ${st.lon.toFixed(6)}`,
       stationMgrsMap[st.id] || '',
@@ -105,6 +122,16 @@ export function exportCommPlanCsv({
         ['Fade Margin', `${fm.fadeMarginDb.toFixed(1)} dB`]
       );
     }
+  }
+
+  if (mode === 'FM' && coverageData) {
+    rows.push(
+      [],
+      ['--- 3. สรุปพื้นที่คลุมสัญญาณรอบ Tx (RF Viewshed) ---', '', '', '', '', '', '', ''],
+      ['รัศมีวิเคราะห์สูงสุด', `${coverageData.maxRadiusKm} กม.`, 'แหล่งข้อมูลความสูง', coverageData.sourceLabel || '-'],
+      ['พื้นที่ครอบคลุมชัดเจน', `${coverageData.clearAreaKm2} ตร.กม.`, 'พื้นที่สัญญาณอ่อนรวม', `${coverageData.weakAreaKm2} ตร.กม.`],
+      ['ระยะครอบคลุมเฉลี่ย / ไกลสุด', `${coverageData.avgClearKm} / ${coverageData.maxClearKm} กม.`, 'ทิศทางอับสัญญาณที่สุด', `${coverageData.shortestSector?.az ?? 0}° (${coverageData.shortestSector?.clearKm?.toFixed(1) ?? 0} กม.)`]
+    );
   }
 
   const escapeCsv = (val) => {

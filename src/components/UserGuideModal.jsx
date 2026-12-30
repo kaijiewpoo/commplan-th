@@ -199,7 +199,7 @@ export default function UserGuideModal({ isOpen, onClose, currentMode }) {
                   </h3>
                   <ul className="space-y-1.5 text-[11.5px] text-slate-200">
                     <li>
-                      • <strong className="text-emerald-300">พื้นที่ภูเขาสีเขียวเข้ม:</strong>{' '}
+                      • <strong className="text-amber-300">พื้นที่ภูเขาสีน้ำตาลดิน:</strong>{' '}
                       ความสูงภูมิประเทศจริงรวมกับความโค้งนูนของโลก (ค่าหักเหบรรยากาศมาตรฐาน <span className="font-mono">K = 4/3</span>)
                     </li>
                     <li>
@@ -207,12 +207,16 @@ export default function UserGuideModal({ isOpen, onClose, currentMode }) {
                       แนวสายตาตรงจากปลายเสาอากาศ Tx ไปยังปลายเสาอากาศ Rx
                     </li>
                     <li>
-                      • <strong className="text-teal-300">เส้นประ 1st Fresnel Zone (60%):</strong>{' '}
-                      พื้นที่คลื่นวิทยุที่ควรปลอดโปร่งอย่างน้อย 60% หากภูเขารุกล้ำเส้นนี้สัญญาณจะเริ่มลดทอนและมีเสียงซ่า
+                      • <strong className="text-sky-300">แถบสีฟ้าโปร่ง 1st Fresnel Zone (60%):</strong>{' '}
+                      เขตลำคลื่นวิทยุที่ควรปลอดโปร่งอย่างน้อย 60% หากภูเขารุกล้ำเข้าไปในแถบนี้สัญญาณจะเริ่มลดทอนและมีเสียงซ่า
                     </li>
                     <li>
                       • <strong className="text-red-400">จุดสีแดง / สัญลักษณ์ ▲ บนแผนที่:</strong>{' '}
                       ระบุพิกัดสันเขาหรือจุดที่บดบังสัญญาณรุนแรงที่สุด พร้อมคำนวณค่าสูญเสียการเลี้ยวเบน (Knife-Edge Diffraction Loss)
+                    </li>
+                    <li>
+                      • <strong className="text-emerald-300">พื้นที่คลุมสัญญาณ 360° รอบ Tx (RF Viewshed):</strong>{' '}
+                      กดปุ่ม <strong>วิเคราะห์รัศมีคลุม Tx</strong> ในแผงซ้ายเพื่อสแกนภูมิประเทศ 24 ทิศทางรอบแม่ข่าย วาดพื้นที่สีเขียว (ชัดเจน) และสีอำพัน (สัญญาณอ่อน) ลงแผนที่และรายงาน PDF
                     </li>
                   </ul>
                 </div>
@@ -220,12 +224,12 @@ export default function UserGuideModal({ isOpen, onClose, currentMode }) {
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <div className="rounded-lg border border-emerald-500/20 bg-black/35 p-3">
                     <h4 className="mb-1 text-xs font-bold text-emerald-400">
-                      ระบบสำรองข้อมูลความสูงภูมิประเทศ (3 ชั้น)
+                      ระบบสำรองข้อมูลความสูงภูมิประเทศ (4 ชั้น)
                     </h4>
                     <p className="text-[11px] text-slate-300">
-                      ระบบจะดึงความสูงจริง 50 จุดจาก <strong>Open-Elevation API</strong> เป็นอันดับแรก
-                      หากเซิร์ฟเวอร์ไม่ตอบสนองจะสลับไปใช้ <strong>OpenTopoData SRTM30m</strong> อัตโนมัติ
-                      และหากใช้งานแบบออฟไลน์จะสลับสู่ <strong>โหมดจำลองภูมิประเทศประเทศไทย</strong> (หรือกดสลับทดสอบโหมดออฟไลน์เองได้)
+                      ระบบดึงความสูงจริง 50 จุดจาก <strong>Open-Meteo Copernicus DEM (30m)</strong> เป็นอันดับแรก
+                      ตามด้วย <strong>Open-Elevation</strong> และ <strong>OpenTopoData SRTM30m</strong>
+                      และหากใช้งานแบบออฟไลน์จะสลับสู่ <strong>โหมดจำลองภูมิประเทศประเทศไทย</strong> อัตโนมัติ
                     </p>
                   </div>
 
@@ -327,6 +331,23 @@ export default function UserGuideModal({ isOpen, onClose, currentMode }) {
                       <div className="tracking-wider text-emerald-400">47Q MA 91738 79242</div>
                     </div>
                   </div>
+                </div>
+
+                <div className="rounded-lg border border-emerald-500/20 bg-black/35 p-3">
+                  <h4 className="mb-1.5 text-xs font-bold text-emerald-400">
+                    เครื่องมือภาคสนามเพิ่มเติม (CEOI / คำนวณสายอากาศ-แบต / ดาวเทียม)
+                  </h4>
+                  <ul className="list-disc space-y-1 pl-4 text-[11px] text-slate-300">
+                    <li>
+                      <strong>แผน CEOI / SOI:</strong> กรอกชื่อภารกิจ, หน่วยรับผิดชอบ, ความถี่สำรอง/ฉุกเฉิน, โทน CTCSS/DCS, เวลารายงานตัว และ <strong>นามเรียกขาน (Callsign)</strong> ของแต่ละสถานี เพื่อพิมพ์ลงหัวเอกสาร PDF และ CSV อัตโนมัติ
+                    </li>
+                    <li>
+                      <strong>เครื่องมือ RF ภาคสนาม:</strong> คำนวณความยาวตัดสายอากาศจริง (Dipole, NVIS Inverted-V, 1/4λ Whip), คำนวณ Cable Loss (RG-174 / RG-58 / RG-213 / LMR-400) กดนำไปใช้กับทุกสถานีได้ในคลิกเดียว และวางแผนแบตเตอรี่/จำนวนก้อนตาม Duty Cycle
+                    </li>
+                    <li>
+                      <strong>ภาพถ่ายดาวเทียม &amp; เส้นกริดพิกัด:</strong> สลับแผนที่ <strong>ดาวเทียม (Esri World Imagery)</strong> และเปิด/ปิด <strong>เส้นกริดพิกัด</strong> ได้จากแผงมุมขวาแผนที่ (รองรับการพิมพ์ภาพดาวเทียมลง PDF ด้วย)
+                    </li>
+                  </ul>
                 </div>
 
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">

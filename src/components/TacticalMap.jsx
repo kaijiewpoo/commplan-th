@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { Layers, Maximize2, Plus, Minus, Crosshair, AlertTriangle, Shield } from 'lucide-react';
+import { Layers, Maximize2, Plus, Minus, Crosshair, AlertTriangle, Shield, Grid3X3 } from 'lucide-react';
 import { EARTH_RADIUS_KM, latLonToMgrs, haversineDistanceKm, calculateBearing } from '../utils/geo';
 import { buildLeafletMilMarkerHtml, getDefaultSymbolType } from '../utils/milSymbols';
 import PlaceSearchBox from './PlaceSearchBox';
@@ -10,6 +10,12 @@ const TILE_LAYERS = {
     label: 'OSM ยุทธวิธี',
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     attribution: '&copy; OpenStreetMap contributors',
+    toneClass: 'tactical-map-tone',
+  },
+  satellite: {
+    label: 'ดาวเทียม',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri World Imagery',
     toneClass: 'tactical-map-tone',
   },
   topo_tactical: {
@@ -103,6 +109,7 @@ export default function TacticalMap({
   onChangeBaseLayer,
   symbolTheme,
   onChangeSymbolTheme,
+  coverageData = null,
   hideControlsOnMobile = false,
   fitTrigger = 0,
   onMapPlaceAction,
@@ -118,6 +125,8 @@ export default function TacticalMap({
   const markersMapRef = useRef(new Map());
   const draggingIdRef = useRef(null);
   const overlaysRef = useRef(null);
+  const gridLayerRef = useRef(null);
+  const [showGrid, setShowGrid] = useState(false);
 
   const mapActionRef = useRef(mapAction);
   const callbacksRef = useRef({
@@ -158,6 +167,7 @@ export default function TacticalMap({
 
     tileLayerRef.current = tile;
     overlaysRef.current = L.layerGroup().addTo(map);
+    gridLayerRef.current = L.layerGroup().addTo(map);
 
     map.on('click', (e) => {
       const action = mapActionRef.current;
@@ -216,6 +226,52 @@ export default function TacticalMap({
       pane.classList.add(conf.toneClass);
     }
   }, [baseLayerKey]);
+
+  // Tactical Coordinate Grid Overlay (auto-adapts spacing to zoom level)
+  useEffect(() => {
+    const map = mapRef.current;
+    const gridLayer = gridLayerRef.current;
+    if (!map || !gridLayer) return;
+
+    const redrawGrid = () => {
+      gridLayer.clearLayers();
+      if (!showGrid) return;
+
+      const z = map.getZoom();
+      const step = z >= 13 ? 0.02 : z >= 11 ? 0.05 : z >= 9 ? 0.25 : z >= 7 ? 1 : 2;
+      const b = map.getBounds();
+      const minLat = Math.floor(b.getSouth() / step) * step;
+      const maxLat = Math.ceil(b.getNorth() / step) * step;
+      const minLon = Math.floor(b.getWest() / step) * step;
+      const maxLon = Math.ceil(b.getEast() / step) * step;
+
+      for (let lat = minLat; lat <= maxLat + step * 0.5; lat += step) {
+        L.polyline(
+          [
+            [lat, minLon],
+            [lat, maxLon],
+          ],
+          { color: '#34d399', weight: 0.75, opacity: 0.32, dashArray: '3, 5', interactive: false }
+        ).addTo(gridLayer);
+      }
+      for (let lon = minLon; lon <= maxLon + step * 0.5; lon += step) {
+        L.polyline(
+          [
+            [minLat, lon],
+            [maxLat, lon],
+          ],
+          { color: '#34d399', weight: 0.75, opacity: 0.32, dashArray: '3, 5', interactive: false }
+        ).addTo(gridLayer);
+      }
+    };
+
+    redrawGrid();
+    map.on('moveend zoomend', redrawGrid);
+    return () => {
+      map.off('moveend zoomend', redrawGrid);
+      gridLayer.clearLayers();
+    };
+  }, [showGrid]);
 
   // Crosshair cursor when placing/moving station
   useEffect(() => {
@@ -341,6 +397,30 @@ export default function TacticalMap({
     if (!map || !overlays) return;
 
     overlays.clearLayers();
+
+    // Draw RF Coverage Viewshed Polygons around Tx when computed (FM mode)
+    if (mode === 'FM' && coverageData?.weakPolygon?.length >= 3) {
+      L.polygon(coverageData.weakPolygon, {
+        color: '#fbbf24',
+        weight: 1.5,
+        dashArray: '5, 4',
+        fillColor: '#f59e0b',
+        fillOpacity: 0.14,
+        interactive: false,
+      }).addTo(overlays);
+    }
+    if (mode === 'FM' && coverageData?.clearPolygon?.length >= 3) {
+      const clearPoly = L.polygon(coverageData.clearPolygon, {
+        color: '#34d399',
+        weight: 2,
+        fillColor: '#10b981',
+        fillOpacity: 0.2,
+      }).addTo(overlays);
+      clearPoly.bindTooltip(
+        `รัศมีคลุมชัด ~${coverageData.clearAreaKm2.toLocaleString('th-TH')} ตร.กม. (เฉลี่ย ${coverageData.avgClearKm} กม. • ${coverageData.sourceLabel})`,
+        { sticky: true, className: 'tactical-tooltip' }
+      );
+    }
 
     const drawLeg = (pA, pB, statusCode, labelText, fmLegResult, isActive, dashed = false, rxId = null) => {
       const color = statusToColor(statusCode);
@@ -526,7 +606,7 @@ export default function TacticalMap({
         }
       }
     }
-  }, [netLinks, activeRxId, activeLink, mode, txStation, relayStation]);
+  }, [netLinks, activeRxId, activeLink, mode, txStation, relayStation, coverageData]);
 
   const handleFitBounds = () => {
     const map = mapRef.current;
@@ -686,10 +766,22 @@ export default function TacticalMap({
           <button
             type="button"
             onClick={handleFitBounds}
-            className="flex h-10 w-10 items-center justify-center text-emerald-400 transition hover:bg-emerald-500/20 hover:text-emerald-200 sm:h-8 sm:w-8"
+            className="flex h-10 w-10 items-center justify-center border-b border-emerald-500/20 text-emerald-400 transition hover:bg-emerald-500/20 hover:text-emerald-200 sm:h-8 sm:w-8"
             title="จัดกึ่งกลางทุกสถานี"
           >
             <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowGrid((v) => !v)}
+            className={`flex h-10 w-10 items-center justify-center transition sm:h-8 sm:w-8 ${
+              showGrid
+                ? 'bg-emerald-500/25 text-emerald-300'
+                : 'text-slate-300 hover:bg-emerald-500/20 hover:text-emerald-300'
+            }`}
+            title={showGrid ? 'ปิดเส้นกริดพิกัด' : 'เปิดเส้นกริดพิกัด'}
+          >
+            <Grid3X3 className="h-3.5 w-3.5" />
           </button>
         </div>
 

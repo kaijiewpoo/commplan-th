@@ -296,6 +296,8 @@ export default function PrintReport({
   clutterProfile,
   printTileStyle = 'osm',
   symbolTheme = 'nato',
+  ceoi = null,
+  coverageData = null,
 }) {
   const nowStr = new Date().toLocaleString('th-TH', {
     dateStyle: 'long',
@@ -307,6 +309,19 @@ export default function PrintReport({
     relay: 'ทวนสัญญาณ (RLY)',
     rx: 'ลูกข่าย (Rx)',
   };
+
+  const hasCeoiBlock = Boolean(
+    ceoi &&
+      (ceoi.missionName?.trim() ||
+        ceoi.unitName?.trim() ||
+        ceoi.altFreqMHz?.trim() ||
+        ceoi.emergencyFreqMHz?.trim() ||
+        ceoi.toneCode?.trim() ||
+        ceoi.authNote?.trim())
+  );
+  const hasAnyCallsign = Boolean(
+    ceoi?.callsigns && Object.values(ceoi.callsigns).some((v) => v?.trim())
+  );
 
   const activeRes = activeLink
     ? mode === 'FM'
@@ -337,6 +352,51 @@ export default function PrintReport({
         </div>
       </div>
 
+      {/* Optional Formal CEOI / SOI Command Header Block */}
+      {hasCeoiBlock && (
+        <div className="print-break-avoid mb-3 rounded-lg border border-slate-400 bg-slate-50 p-2.5 text-[10.5px]">
+          <div className="mb-1.5 flex items-center justify-between border-b border-slate-300 pb-1">
+            <span className="font-bold text-slate-900">
+              คำสั่งและแผนความถี่การสื่อสาร (CEOI / SOI Summary)
+            </span>
+            {ceoi.netName && (
+              <span className="font-semibold text-slate-700">{ceoi.netName}</span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+            {ceoi.missionName && (
+              <div>
+                <span className="text-slate-500">ภารกิจ: </span>
+                <strong className="text-slate-900">{ceoi.missionName}</strong>
+              </div>
+            )}
+            {ceoi.unitName && (
+              <div>
+                <span className="text-slate-500">หน่วยรับผิดชอบ: </span>
+                <strong className="text-slate-900">{ceoi.unitName}</strong>
+              </div>
+            )}
+            <div>
+              <span className="text-slate-500">ความถี่หลัก / สำรอง / ฉุกเฉิน: </span>
+              <strong className="font-mono text-slate-900">
+                {freqMHz.toFixed(3)} / {ceoi.altFreqMHz || '—'} / {ceoi.emergencyFreqMHz || '—'} MHz
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-500">โทน (CTCSS/DCS) / เวลารายงาน: </span>
+              <strong className="text-slate-900">
+                {ceoi.toneCode || 'ไม่ระบุ'} • {ceoi.checkInSchedule || '—'}
+              </strong>
+            </div>
+          </div>
+          {ceoi.authNote && (
+            <div className="mt-1 border-t border-slate-200 pt-1 text-[10px] text-slate-700">
+              <strong>หมายเหตุ / คำสั่งเพิ่มเติม:</strong> {ceoi.authNote}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Section 1: Tactical Route Map */}
       <div className="print-break-avoid mb-3">
         <h2 className="mb-1.5 text-sm font-bold text-slate-900">
@@ -351,7 +411,20 @@ export default function PrintReport({
           mode={mode}
           tileStyle={printTileStyle}
           symbolTheme={symbolTheme}
+          coverageData={mode === 'FM' ? coverageData : null}
         />
+        {mode === 'FM' && coverageData && (
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 rounded border border-emerald-700/30 bg-emerald-50/70 px-2.5 py-1 text-[10px] text-slate-800">
+            <span>
+              <strong>พื้นที่คลุมสัญญาณรอบ Tx ({coverageData.maxRadiusKm} กม.):</strong>{' '}
+              ครอบคลุมชัดเจน ~<strong>{coverageData.clearAreaKm2.toLocaleString()} ตร.กม.</strong>{' '}
+              (เฉลี่ย {coverageData.avgClearKm} กม. • ไกลสุด {coverageData.maxClearKm} กม.)
+            </span>
+            <span className="font-mono text-[9.5px] text-slate-600">
+              ทิศอับสุด: {coverageData.shortestSector?.az ?? 0}° ({coverageData.shortestSector?.clearKm?.toFixed(1) ?? 0} กม.) • {coverageData.sourceLabel}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Section 2: All Stations Table */}
@@ -363,6 +436,9 @@ export default function PrintReport({
           <thead>
             <tr className="bg-slate-100 text-left">
               <th className="border border-slate-300 px-2 py-1">บทบาท</th>
+              {hasAnyCallsign && (
+                <th className="border border-slate-300 px-2 py-1">นามเรียกขาน</th>
+              )}
               <th className="border border-slate-300 px-2 py-1">ชื่อสถานี</th>
               <th className="border border-slate-300 px-2 py-1">พิกัด WGS84</th>
               <th className="border border-slate-300 px-2 py-1">พิกัด MGRS</th>
@@ -373,6 +449,7 @@ export default function PrintReport({
             {stations.map((st) => {
               const a = antennas.find((x) => x.id === st.antennaId);
               const symType = st.symbolType || getDefaultSymbolType(st.role);
+              const callsign = ceoi?.callsigns?.[st.id] || '';
               return (
                 <tr key={st.id}>
                   <td className="border border-slate-300 px-2 py-1 font-semibold">
@@ -388,6 +465,11 @@ export default function PrintReport({
                       <span>{roleThai[st.role] || st.role}</span>
                     </div>
                   </td>
+                  {hasAnyCallsign && (
+                    <td className="border border-slate-300 px-2 py-1 font-bold text-slate-900">
+                      {callsign || '—'}
+                    </td>
+                  )}
                   <td className="border border-slate-300 px-2 py-1">{st.name}</td>
                   <td className="font-mono border border-slate-300 px-2 py-1">
                     {st.lat.toFixed(5)}, {st.lon.toFixed(5)}

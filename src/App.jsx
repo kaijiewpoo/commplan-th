@@ -32,6 +32,9 @@ import {
   Crosshair,
   Map as MapIcon,
   Activity,
+  FileSpreadsheet,
+  Wrench,
+  Radar,
 } from 'lucide-react';
 import presets from './data/presets.json';
 import { getDefaultSymbolType } from './utils/milSymbols';
@@ -45,6 +48,7 @@ import { fetchElevationProfile } from './utils/elevation';
 import { analyzeFmLink } from './utils/fmPropagation';
 import { analyzeAmLink, TIME_SLOTS, SOLAR_LEVELS } from './utils/amPropagation';
 import { fetchNoaaSpaceWeather } from './utils/spaceWeather';
+import { computeTxCoverage } from './utils/coverage';
 import { exportCommPlanCsv } from './utils/exportReport';
 import { exportCommPlanKml } from './utils/exportKml';
 import {
@@ -65,6 +69,8 @@ import LinkBudgetPanel from './components/LinkBudgetPanel';
 import PrintReport from './components/PrintReport';
 import { computePrintMapLayout, preloadPrintMapTiles } from './components/PrintMapView';
 import UserGuideModal from './components/UserGuideModal';
+import CeoiModal, { DEFAULT_CEOI } from './components/CeoiModal';
+import FieldCalcModal from './components/FieldCalcModal';
 
 let stationSeq = 1;
 function createStationObject({
@@ -203,6 +209,14 @@ export default function App() {
   const [bottomTab, setBottomTab] = useState('chart'); // 'chart' | 'budget' | 'net'
   const [isGuideOpen, setIsGuideOpen] = useState(false);
 
+  // CEOI Comm Plan, Field RF Toolkit, and FM RF Coverage Viewshed
+  const [ceoi, setCeoi] = useState(DEFAULT_CEOI);
+  const [isCeoiOpen, setIsCeoiOpen] = useState(false);
+  const [isCalcOpen, setIsCalcOpen] = useState(false);
+  const [coverageData, setCoverageData] = useState(null);
+  const [coverageRadiusKm, setCoverageRadiusKm] = useState(25);
+  const [isComputingCoverage, setIsComputingCoverage] = useState(false);
+
   // Close More Menu on outside click + Esc cancels placement mode
   useEffect(() => {
     const onDocClick = (e) => {
@@ -251,6 +265,45 @@ export default function App() {
       setActiveRxId(rxStations[0].id);
     }
   }, [rxStations, activeRxId]);
+
+  // Clear FM RF Coverage Viewshed if switching out of FM or Tx removed/replaced
+  useEffect(() => {
+    if (mode !== 'FM' || !txStation) {
+      setCoverageData(null);
+    } else if (coverageData && coverageData.txId !== txStation.id) {
+      setCoverageData(null);
+    }
+  }, [mode, txStation, coverageData]);
+
+  const handleComputeCoverage = async () => {
+    if (!txStation || mode !== 'FM') return;
+    const txAnt = presets.antennas.find((a) => a.id === txStation.antennaId) || presets.antennas[0];
+    setIsComputingCoverage(true);
+    try {
+      const result = await computeTxCoverage({
+        tx: txStation,
+        txGainDbi: txAnt.gainDbi,
+        freqMHz,
+        maxRadiusKm: coverageRadiusKm,
+        clutterLossDb: clutterProfile.lossDb,
+        forceSimulated,
+      });
+      setCoverageData(result);
+      setMobileView('map');
+    } finally {
+      setIsComputingCoverage(false);
+    }
+  };
+
+  const hasCeoiContent = Boolean(
+    ceoi.missionName?.trim() ||
+      ceoi.unitName?.trim() ||
+      ceoi.altFreqMHz?.trim() ||
+      ceoi.emergencyFreqMHz?.trim() ||
+      ceoi.toneCode?.trim() ||
+      ceoi.authNote?.trim() ||
+      Object.values(ceoi.callsigns || {}).some((v) => v?.trim())
+  );
 
   const clutterProfile = useMemo(
     () => presets.clutterProfiles.find((c) => c.id === clutterId) || presets.clutterProfiles[0],
@@ -646,6 +699,8 @@ export default function App() {
     setExpandedStationId(null);
     setActiveRxId(null);
     setMapAction(null);
+    setCoverageData(null);
+    setCeoi(DEFAULT_CEOI);
     setIsMoreMenuOpen(false);
     setFitTrigger((n) => n + 1);
   };
@@ -667,6 +722,7 @@ export default function App() {
     setStations(list);
     setActiveRxId(rxObj.id);
     setExpandedStationId(null);
+    setCoverageData(null);
     setIsMoreMenuOpen(false);
     setFitTrigger((n) => n + 1);
   };
@@ -714,6 +770,7 @@ export default function App() {
       solarActivity,
       clutterId,
       symbolTheme,
+      ceoi,
       stations,
     });
     setSavedPlans(updated);
@@ -726,6 +783,8 @@ export default function App() {
     setSolarActivity(plan.solarActivity || 'medium');
     setClutterId(plan.clutterId || 'open');
     if (plan.symbolTheme) setSymbolTheme(plan.symbolTheme);
+    setCeoi(plan.ceoi ? { ...DEFAULT_CEOI, ...plan.ceoi } : DEFAULT_CEOI);
+    setCoverageData(null);
 
     // Sanitize restored stations (backward compatible with legacy antenna IDs)
     const legacyAntMap = { oe254: 'ground_plane', as2259: 'nvis_inv_v' };
@@ -787,6 +846,8 @@ export default function App() {
       netLinks,
       activeLink,
       clutterProfile,
+      ceoi,
+      coverageData: mode === 'FM' ? coverageData : null,
     });
     setIsMoreMenuOpen(false);
   };
@@ -805,7 +866,12 @@ export default function App() {
     setIsMoreMenuOpen(false);
   };
 
-  const printTileStyle = baseLayerKey === 'topo_tactical' ? 'topo' : 'osm';
+  const printTileStyle =
+    baseLayerKey === 'satellite'
+      ? 'satellite'
+      : baseLayerKey === 'topo_tactical'
+        ? 'topo'
+        : 'osm';
 
   const handlePrintPdf = async () => {
     setIsPreparingPdf(true);
@@ -886,6 +952,7 @@ export default function App() {
           onChangeBaseLayer={setBaseLayerKey}
           symbolTheme={symbolTheme}
           onChangeSymbolTheme={setSymbolTheme}
+          coverageData={mode === 'FM' ? coverageData : null}
           hideControlsOnMobile={mobileView !== 'map'}
           fitTrigger={fitTrigger}
           onMapPlaceAction={handleMapPlaceAction}
@@ -976,8 +1043,31 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* Right: Guide + Print PDF + Compact More Menu */}
+                {/* Right: CEOI + RF Toolkit + Guide + Print PDF + Compact More Menu */}
                 <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsCeoiOpen(true)}
+                    className="relative hidden h-8 items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400 md:inline-flex md:h-auto md:py-1"
+                    title="แผนความถี่และนามเรียกขาน (CEOI / SOI)"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                    <span className="hidden xl:inline">แผน CEOI</span>
+                    {hasCeoiContent && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsCalcOpen(true)}
+                    className="hidden h-8 items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400 md:inline-flex md:h-auto md:py-1"
+                    title="เครื่องมือคำนวณสนาม (ตัดสายอากาศ / สายนำสัญญาณ / แบตเตอรี่)"
+                  >
+                    <Wrench className="h-3.5 w-3.5" />
+                    <span className="hidden xl:inline">เครื่องมือ RF</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => setIsGuideOpen(true)}
@@ -1021,6 +1111,34 @@ export default function App() {
                     {isMoreMenuOpen && (
                       <div className="absolute right-0 mt-1.5 w-60 rounded-lg border border-emerald-500/35 bg-[#08100b]/96 p-1.5 shadow-[0_0_25px_rgba(0,0,0,0.85)] backdrop-blur-md">
                         <div className="space-y-1 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCeoiOpen(true);
+                              setIsMoreMenuOpen(false);
+                            }}
+                            className="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-300"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+                              แผนความถี่ / นามเรียกขาน (CEOI)
+                            </span>
+                            {hasCeoiContent && (
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCalcOpen(true);
+                              setIsMoreMenuOpen(false);
+                            }}
+                            className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-300"
+                          >
+                            <Wrench className="h-3.5 w-3.5 text-emerald-400" />
+                            เครื่องมือสนาม (สายอากาศ/แบต)
+                          </button>
+                          <div className="my-1 border-t border-emerald-500/20" />
                           <button
                             type="button"
                             disabled={stations.length === 0}
@@ -1390,23 +1508,97 @@ export default function App() {
                         ))}
                       </div>
 
-                      {/* FM Clutter */}
+                      {/* FM Clutter & RF Coverage Viewshed */}
                       {mode === 'FM' && (
-                        <div className="mt-2 border-t border-emerald-500/20 pt-2">
-                          <label className="mb-0.5 block text-[10px] text-emerald-400/80">
-                            สภาพพื้นที่ (Clutter Loss)
-                          </label>
-                          <select
-                            value={clutterId}
-                            onChange={(e) => setClutterId(e.target.value)}
-                            className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-emerald-400"
-                          >
-                            {presets.clutterProfiles.map((cp) => (
-                              <option key={cp.id} value={cp.id}>
-                                {cp.label}
-                              </option>
-                            ))}
-                          </select>
+                        <div className="mt-2 space-y-2 border-t border-emerald-500/20 pt-2">
+                          <div>
+                            <label className="mb-0.5 block text-[10px] text-emerald-400/80">
+                              สภาพพื้นที่ (Clutter Loss)
+                            </label>
+                            <select
+                              value={clutterId}
+                              onChange={(e) => setClutterId(e.target.value)}
+                              className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-emerald-400"
+                            >
+                              {presets.clutterProfiles.map((cp) => (
+                                <option key={cp.id} value={cp.id}>
+                                  {cp.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {/* 360° RF Coverage Viewshed around Tx */}
+                          {txStation && (
+                            <div className="rounded border border-emerald-500/25 bg-[#060c08]/90 p-2">
+                              <div className="mb-1.5 flex items-center justify-between text-[10.5px]">
+                                <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
+                                  <Radar className="h-3.5 w-3.5" />
+                                  พื้นที่คลุมสัญญาณรอบ Tx
+                                </span>
+                                <div className="flex gap-1">
+                                  {[10, 25, 50, 80].map((rKm) => (
+                                    <button
+                                      key={rKm}
+                                      type="button"
+                                      onClick={() => setCoverageRadiusKm(rKm)}
+                                      className={`font-mono rounded border px-1 py-0.5 text-[9.5px] transition ${
+                                        coverageRadiusKm === rKm
+                                          ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
+                                          : 'border-emerald-500/20 text-slate-400 hover:text-slate-200'
+                                      }`}
+                                    >
+                                      {rKm}กม.
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="flex gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isComputingCoverage}
+                                  onClick={handleComputeCoverage}
+                                  className="flex flex-1 items-center justify-center gap-1.5 rounded border border-emerald-400/55 bg-emerald-500/20 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/30 disabled:opacity-50"
+                                >
+                                  {isComputingCoverage ? (
+                                    <>
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      กำลังสแกนภูมิประเทศ 360°...
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Radar className="h-3.5 w-3.5" />
+                                      วิเคราะห์รัศมีคลุม Tx ({coverageRadiusKm} กม.)
+                                    </>
+                                  )}
+                                </button>
+                                {coverageData && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCoverageData(null)}
+                                    className="rounded border border-slate-600/60 bg-black/50 px-2 py-1 text-[10.5px] text-slate-300 hover:border-red-400/60 hover:text-red-300"
+                                    title="ซ่อนพื้นที่ครอบคลุมบนแผนที่"
+                                  >
+                                    ล้าง
+                                  </button>
+                                )}
+                              </div>
+
+                              {coverageData && (
+                                <div className="mt-1.5 rounded border border-emerald-500/20 bg-emerald-950/25 px-2 py-1.5 text-[10px] text-slate-200">
+                                  <div className="flex items-center justify-between font-mono text-emerald-300">
+                                    <span>ชัด ~{coverageData.clearAreaKm2.toLocaleString()} ตร.กม.</span>
+                                    <span>เฉลี่ย {coverageData.avgClearKm} / สูงสุด {coverageData.maxClearKm} กม.</span>
+                                  </div>
+                                  <div className="mt-0.5 flex items-center justify-between text-[9.5px] text-slate-400">
+                                    <span>แหล่ง: {coverageData.sourceLabel}</span>
+                                    <span>ทิศอับสุด: {coverageData.shortestSector?.az ?? 0}° ({coverageData.shortestSector?.clearKm?.toFixed(1) ?? 0} กม.)</span>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -1942,15 +2134,36 @@ export default function App() {
           </div>
         </nav>
 
-        {/* Built-in Tactical User Guide Modal */}
+        {/* Built-in Tactical User Guide, CEOI, and Field RF Toolkit Modals */}
         <UserGuideModal
           isOpen={isGuideOpen}
           onClose={() => setIsGuideOpen(false)}
           currentMode={mode}
         />
+
+        <CeoiModal
+          isOpen={isCeoiOpen}
+          onClose={() => setIsCeoiOpen(false)}
+          ceoi={ceoi}
+          onChange={setCeoi}
+          stations={stations}
+          freqMHz={freqMHz}
+          mode={mode}
+        />
+
+        <FieldCalcModal
+          isOpen={isCalcOpen}
+          onClose={() => setIsCalcOpen(false)}
+          freqMHz={freqMHz}
+          mode={mode}
+          defaultTxPowerW={txStation?.powerW || 50}
+          onApplyCableLoss={(lossDb) => {
+            setStations((prev) => prev.map((s) => ({ ...s, cableLossDb: lossDb })));
+          }}
+        />
       </div>
 
-      {/* Print-Friendly A4 PDF Report with Multi-Station MIL-STD-2525D Route Map + Vector Charts */}
+      {/* Print-Friendly A4 PDF Report with Multi-Station MIL-STD-2525D Route Map + Vector Charts + CEOI */}
       <PrintReport
         mode={mode}
         freqMHz={freqMHz}
@@ -1964,6 +2177,8 @@ export default function App() {
         clutterProfile={clutterProfile}
         printTileStyle={printTileStyle}
         symbolTheme={symbolTheme}
+        ceoi={ceoi}
+        coverageData={mode === 'FM' ? coverageData : null}
       />
     </>
   );

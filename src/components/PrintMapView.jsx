@@ -110,9 +110,11 @@ export function computePrintMapLayout({
     for (let y = tyMin; y <= tyMax; y++) {
       const sub = ['a', 'b', 'c'][(x + y) % 3];
       const url =
-        tileStyle === 'topo'
-          ? `https://${sub}.tile.opentopomap.org/${zoom}/${x}/${y}.png`
-          : `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
+        tileStyle === 'satellite'
+          ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${y}/${x}`
+          : tileStyle === 'topo'
+            ? `https://${sub}.tile.opentopomap.org/${zoom}/${x}/${y}.png`
+            : `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
       tiles.push({
         key: `${zoom}_${x}_${y}`,
         url,
@@ -146,9 +148,11 @@ export function computePrintMapLayout({
     scalePx,
     scaleLabel,
     tileAttribution:
-      tileStyle === 'topo'
-        ? '© OpenStreetMap, SRTM | OpenTopoMap'
-        : '© OpenStreetMap contributors',
+      tileStyle === 'satellite'
+        ? 'Tiles © Esri World Imagery'
+        : tileStyle === 'topo'
+          ? '© OpenStreetMap, SRTM | OpenTopoMap'
+          : '© OpenStreetMap contributors',
   };
 }
 
@@ -196,6 +200,7 @@ export default function PrintMapView({
   netLinks,
   activeLink,
   mode,
+  coverageData = null,
   tileStyle = 'osm',
   symbolTheme = 'nato',
 }) {
@@ -269,6 +274,27 @@ export default function PrintMapView({
       });
     }
   }
+
+  // FM RF Coverage projected polygons
+  const covWeakPts = useMemo(() => {
+    if (mode !== 'FM' || !coverageData?.weakPolygon?.length) return '';
+    return coverageData.weakPolygon
+      .map(([lat, lon]) => {
+        const pr = layout.project(lat, lon);
+        return `${pr.x.toFixed(1)},${pr.y.toFixed(1)}`;
+      })
+      .join(' ');
+  }, [mode, coverageData, layout]);
+
+  const covClearPts = useMemo(() => {
+    if (mode !== 'FM' || !coverageData?.clearPolygon?.length) return '';
+    return coverageData.clearPolygon
+      .map(([lat, lon]) => {
+        const pr = layout.project(lat, lon);
+        return `${pr.x.toFixed(1)},${pr.y.toFixed(1)}`;
+      })
+      .join(' ');
+  }, [mode, coverageData, layout]);
 
   // AM Ground Wave & Skip Zone rings
   const amGwPoints = useMemo(() => {
@@ -354,6 +380,24 @@ export default function PrintMapView({
 
         {/* Crisp Vector Overlay */}
         <svg viewBox={`0 0 ${PRINT_MAP_W} ${PRINT_MAP_H}`} className="absolute inset-0 h-full w-full">
+          {/* FM RF Coverage Viewshed Polygons */}
+          {covWeakPts && (
+            <polygon
+              points={covWeakPts}
+              fill="rgba(245, 158, 11, 0.16)"
+              stroke="#d97706"
+              strokeWidth="1.2"
+              strokeDasharray="4 3"
+            />
+          )}
+          {covClearPts && (
+            <polygon
+              points={covClearPts}
+              fill="rgba(16, 185, 129, 0.22)"
+              stroke="#059669"
+              strokeWidth="1.5"
+            />
+          )}
           {amSkipPoints && (
             <polygon
               points={amSkipPoints}
