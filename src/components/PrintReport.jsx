@@ -2,91 +2,232 @@ import PrintMapView from './PrintMapView';
 import MilSymbolIcon from './MilSymbolIcon';
 import { getDefaultSymbolType } from '../utils/milSymbols';
 
-function PrintFmSvgChart({ fmResult, title }) {
+function PrintFmSvgChart({ fmResult, title, sourceLabel }) {
   const profile = fmResult?.profile || [];
   if (profile.length < 2) return null;
 
   const W = 680;
-  const H = 165;
-  const pad = { top: 18, right: 20, bottom: 24, left: 44 };
+  const H = 205;
+  const pad = { top: 24, right: 34, bottom: 28, left: 48 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
   const maxD = Math.max(0.01, profile[profile.length - 1].distanceKm);
-  const allY = profile.flatMap((p) => [
-    p.terrainEffectiveM,
-    p.losM,
-    p.fresnel60LowerM,
-    p.fresnel60UpperM,
-  ]);
-  const minY = Math.min(...allY) - 10;
-  const maxY = Math.max(...allY) + 15;
+  const terrainVals = profile.map((p) => p.terrainEffectiveM);
+  const losVals = profile.map((p) => p.losM);
+  const minGround = Math.min(...terrainVals);
+  const maxFeature = Math.max(...terrainVals, ...losVals);
+  const span = Math.max(25, maxFeature - minGround);
+
+  // Smart Y domain focused on real hills/mountains & antenna heights (no underground squash!)
+  const minY = Math.floor((minGround - Math.max(8, span * 0.14)) / 5) * 5;
+  const maxUpper = Math.max(
+    maxFeature + Math.max(12, span * 0.28),
+    Math.min(maxFeature + span * 0.65, Math.max(...profile.map((p) => p.fresnel60UpperM)))
+  );
+  const maxY = Math.ceil(maxUpper / 5) * 5;
   const spanY = Math.max(10, maxY - minY);
 
   const sx = (d) => pad.left + (d / maxD) * plotW;
   const sy = (y) => pad.top + plotH - ((y - minY) / spanY) * plotH;
 
+  // 1. Shaded 60% Fresnel RF Wave Beam Polygon (upper curve forward + lower curve reversed)
+  const f60UpperPts = profile.map((p) => `${sx(p.distanceKm).toFixed(1)},${sy(p.fresnel60UpperM).toFixed(1)}`);
+  const f60LowerPtsRev = [...profile]
+    .reverse()
+    .map((p) => `${sx(p.distanceKm).toFixed(1)},${sy(p.fresnel60LowerM).toFixed(1)}`);
+  const fresnelLensPoly = [...f60UpperPts, ...f60LowerPtsRev].join(' ');
+  const f60UpperLine = f60UpperPts.join(' ');
+  const f60LowerLine = profile
+    .map((p) => `${sx(p.distanceKm).toFixed(1)},${sy(p.fresnel60LowerM).toFixed(1)}`)
+    .join(' ');
+
+  // 2. Earth / Mountain Terrain Polygon
   const terrainLine = profile
     .map((p) => `${sx(p.distanceKm).toFixed(1)},${sy(p.terrainEffectiveM).toFixed(1)}`)
     .join(' ');
   const terrainArea = `${sx(0).toFixed(1)},${(pad.top + plotH).toFixed(1)} ${terrainLine} ${sx(maxD).toFixed(1)},${(pad.top + plotH).toFixed(1)}`;
+
+  // 3. Center LOS Ray
   const losLine = `${sx(0).toFixed(1)},${sy(profile[0].losM).toFixed(1)} ${sx(maxD).toFixed(1)},${sy(profile[profile.length - 1].losM).toFixed(1)}`;
-  const f60Low = profile
-    .map((p) => `${sx(p.distanceKm).toFixed(1)},${sy(p.fresnel60LowerM).toFixed(1)}`)
-    .join(' ');
+
+  // Midpoint positions for clear direct callout labels
+  const midIdx = Math.floor(profile.length / 2);
+  const midPt = profile[midIdx];
+  const midX = sx(midPt.distanceKm);
+  const midLosY = sy(midPt.losM);
+  const midGroundY = sy(midPt.terrainEffectiveM);
+
+  const clipId = `clip_fm_${Math.round(maxD * 100)}_${Math.round(maxFeature)}`;
 
   return (
     <div className="print-break-avoid mb-3 rounded-lg border border-slate-300 bg-white p-2.5">
-      <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-slate-800">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] font-bold text-slate-900">
         <span>{title}</span>
-        <span className="font-mono text-[9.5px] font-normal text-slate-600">
-          K=4/3 • ทึบ: ภูมิประเทศ | ประเขียว: LOS | ประฟ้า: 60% Fresnel
+        {sourceLabel && (
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-700">
+            แหล่งความสูง: {sourceLabel}
+          </span>
+        )}
+      </div>
+
+      {/* Explicit Visual Color Key above chart */}
+      <div className="mb-1 flex flex-wrap items-center gap-3 text-[9.5px] text-slate-700">
+        <span className="inline-flex items-center gap-1 font-semibold">
+          <span className="inline-block h-2.5 w-3.5 rounded-sm border border-amber-800 bg-amber-200" />
+          พื้นดิน / ภูเขา (รวมความโค้งโลก K=4/3)
+        </span>
+        <span className="inline-flex items-center gap-1 font-semibold">
+          <span className="inline-block h-2.5 w-3.5 rounded-sm border border-dashed border-sky-600 bg-sky-200/70" />
+          เขตลำคลื่นวิทยุ (60% Fresnel Zone)
+        </span>
+        <span className="inline-flex items-center gap-1 font-semibold">
+          <span className="inline-block h-0.5 w-4 border-t-2 border-dashed border-emerald-700" />
+          เส้นแนวคลื่นตรง (LOS)
         </span>
       </div>
+
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full">
+        <defs>
+          <clipPath id={clipId}>
+            <rect x={pad.left} y={pad.top} width={plotW} height={plotH} />
+          </clipPath>
+          <linearGradient id={`${clipId}_earth`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#c9a56b" stopOpacity="0.92" />
+            <stop offset="60%" stopColor="#9c7a45" stopOpacity="0.82" />
+            <stop offset="100%" stopColor="#6e5229" stopOpacity="0.72" />
+          </linearGradient>
+        </defs>
+
+        {/* Clean light sky backdrop */}
+        <rect x={pad.left} y={pad.top} width={plotW} height={plotH} fill="#f8fafc" stroke="#cbd5e1" strokeWidth="1" />
+
+        {/* Horizontal Elevation Grid */}
         {[0, 0.25, 0.5, 0.75, 1].map((t) => {
           const yVal = minY + t * spanY;
           const yPos = sy(yVal);
           return (
             <g key={t}>
-              <line x1={pad.left} y1={yPos} x2={W - pad.right} y2={yPos} stroke="#e2e8f0" strokeWidth="1" />
-              <text x={pad.left - 5} y={yPos + 3} textAnchor="end" fontSize="9" fill="#475569" fontFamily="JetBrains Mono, monospace">
-                {Math.round(yVal)}m
+              <line x1={pad.left} y1={yPos} x2={W - pad.right} y2={yPos} stroke="#e2e8f0" strokeWidth="0.9" />
+              <text x={pad.left - 5} y={yPos + 3} textAnchor="end" fontSize="8.8" fill="#475569" fontFamily="JetBrains Mono, monospace">
+                {Math.round(yVal)}ม.
               </text>
             </g>
           );
         })}
-        <polygon points={terrainArea} fill="#d1fae5" stroke="none" />
-        <polyline points={terrainLine} fill="none" stroke="#047857" strokeWidth="1.6" />
-        <polyline points={f60Low} fill="none" stroke="#0284c7" strokeWidth="1.2" strokeDasharray="4 3" />
-        <polyline
-          points={losLine}
-          fill="none"
-          stroke={fmResult.isLosBlocked ? '#dc2626' : '#059669'}
-          strokeWidth="2"
-          strokeDasharray="6 3"
-        />
-        {fmResult.worstPoint && (fmResult.isLosBlocked || !fmResult.isFresnel60Clear) && (
-          <circle
-            cx={sx(fmResult.worstPoint.distanceKm)}
-            cy={sy(fmResult.worstPoint.terrainEffectiveM)}
-            r="4"
-            fill="#dc2626"
-            stroke="#ffffff"
-            strokeWidth="1"
+
+        {/* Clipped Plot Interior: RF Wave Beam + Earth Mountain + LOS */}
+        <g clipPath={`url(#${clipId})`}>
+          {/* 1. Shaded Sky-Blue RF Wave Beam (60% Fresnel Zone) */}
+          <polygon points={fresnelLensPoly} fill="rgba(14, 165, 233, 0.20)" stroke="none" />
+          <polyline points={f60UpperLine} fill="none" stroke="#0284c7" strokeWidth="1.1" strokeDasharray="4 3" />
+          <polyline points={f60LowerLine} fill="none" stroke="#0284c7" strokeWidth="1.3" strokeDasharray="4 3" />
+
+          {/* 2. Earth / Mountain Terrain Fill (Warm Earthy Brown) */}
+          <polygon points={terrainArea} fill={`url(#${clipId}_earth)`} stroke="none" />
+          <polyline points={terrainLine} fill="none" stroke="#5c3d16" strokeWidth="1.9" />
+
+          {/* 3. Direct LOS Radio Wave Ray */}
+          <polyline
+            points={losLine}
+            fill="none"
+            stroke={fmResult.isLosBlocked ? '#dc2626' : '#047857'}
+            strokeWidth="2.2"
+            strokeDasharray="6 3"
           />
-        )}
+
+          {/* 4. Vertical Antenna Masts at Tx and Rx */}
+          <line
+            x1={sx(0)}
+            y1={sy(fmResult.txGroundM)}
+            x2={sx(0)}
+            y2={sy(fmResult.txTipM)}
+            stroke="#047857"
+            strokeWidth="3.5"
+          />
+          <line
+            x1={sx(maxD)}
+            y1={sy(fmResult.rxGroundM)}
+            x2={sx(maxD)}
+            y2={sy(fmResult.rxTipM)}
+            stroke="#b45309"
+            strokeWidth="3.5"
+          />
+
+          {/* Direct In-Chart Labels so anyone immediately knows Wave vs Ground */}
+          <text
+            x={midX}
+            y={Math.max(pad.top + 12, midLosY - 6)}
+            textAnchor="middle"
+            fontSize="8.8"
+            fontWeight="700"
+            fill={fmResult.isLosBlocked ? '#b91c1c' : '#065f46'}
+            style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: '3px' }}
+          >
+            แนวคลื่นวิทยุ (LOS) • เขตลำคลื่น 60% Fresnel
+          </text>
+
+          <text
+            x={midX}
+            y={Math.min(pad.top + plotH - 6, midGroundY + 14)}
+            textAnchor="middle"
+            fontSize="8.8"
+            fontWeight="700"
+            fill="#451a03"
+            style={{ paintOrder: 'stroke', stroke: 'rgba(255,255,255,0.85)', strokeWidth: '3px' }}
+          >
+            ภูมิประเทศ / พื้นดิน ({Math.round(minGround)}–{Math.round(fmResult.maxTerrainM)} ม. MSL)
+          </text>
+
+          {/* Obstruction Dot ONLY when significantly obstructed */}
+          {fmResult.worstPoint && fmResult.hasSignificantObstruction && (
+            <g>
+              <circle
+                cx={sx(fmResult.worstPoint.distanceKm)}
+                cy={sy(fmResult.worstPoint.terrainEffectiveM)}
+                r="4.5"
+                fill="#dc2626"
+                stroke="#ffffff"
+                strokeWidth="1.2"
+              />
+              <text
+                x={sx(fmResult.worstPoint.distanceKm)}
+                y={sy(fmResult.worstPoint.terrainEffectiveM) - 8}
+                textAnchor="middle"
+                fontSize="8.2"
+                fontWeight="700"
+                fill="#b91c1c"
+                style={{ paintOrder: 'stroke', stroke: '#ffffff', strokeWidth: '2.5px' }}
+              >
+                จุดบัง ({fmResult.worstPoint.elevationM}ม.)
+              </text>
+            </g>
+          )}
+        </g>
+
+        {/* Tx / Rx Antenna Callout Badges */}
+        <circle cx={sx(0)} cy={sy(fmResult.txTipM)} r="3.5" fill="#047857" stroke="#ffffff" strokeWidth="1" />
+        <text x={pad.left + 4} y={pad.top - 7} fontSize="8.5" fontWeight="700" fill="#047857">
+          ▲ เสา Tx (+{fmResult.txAntHeightM ?? 0}ม. | พื้น {fmResult.txGroundM}ม.)
+        </text>
+
+        <circle cx={sx(maxD)} cy={sy(fmResult.rxTipM)} r="3.5" fill="#b45309" stroke="#ffffff" strokeWidth="1" />
+        <text x={W - pad.right - 4} y={pad.top - 7} textAnchor="end" fontSize="8.5" fontWeight="700" fill="#b45309">
+          ▲ เสา Rx (+{fmResult.rxAntHeightM ?? 0}ม. | พื้น {fmResult.rxGroundM}ม.)
+        </text>
+
+        {/* X Axis Distance Labels */}
         {[0, 0.25, 0.5, 0.75, 1].map((t) => (
           <text
             key={t}
             x={pad.left + t * plotW}
-            y={H - 5}
+            y={H - 8}
             textAnchor="middle"
-            fontSize="9"
+            fontSize="8.8"
             fill="#475569"
             fontFamily="JetBrains Mono, monospace"
           >
-            {(maxD * t).toFixed(1)} km
+            {(maxD * t).toFixed(1)} กม.
           </text>
         ))}
       </svg>
@@ -331,35 +472,37 @@ export default function PrintReport({
         </div>
       )}
 
-      {/* Section 4: Active Link Graphs & Recommendation */}
+      {/* Section 4: Active Link Graphs & Recommendation (wrapped with print-break-avoid so heading never orphans!) */}
       {activeLink && (
         <div className="mb-3">
-          <h2 className="mb-1.5 text-sm font-bold text-slate-900">
-            4. กราฟวิเคราะห์เส้นทางหลัก ({activeLink.tx.name} → {activeLink.rx.name})
-          </h2>
+          <div className="print-break-avoid">
+            <h2 className="mb-1.5 text-sm font-bold text-slate-900">
+              4. กราฟวิเคราะห์เส้นทางหลัก ({activeLink.tx.name} → {activeLink.rx.name})
+            </h2>
 
-          {mode === 'FM' && !activeLink.relaySummary && activeLink.fmResult && (
+            {mode === 'FM' && !activeLink.relaySummary && activeLink.fmResult && (
+              <PrintFmSvgChart
+                fmResult={activeLink.fmResult}
+                title={`หน้าตัดภูมิประเทศ 50 จุด (${activeLink.distanceKm.toFixed(1)} กม. • Clutter: ${clutterProfile?.label || '0 dB'})`}
+                sourceLabel={activeLink.directElev?.sourceLabel}
+              />
+            )}
+
+            {mode === 'FM' && activeLink.relaySummary && activeLink.relaySummary.leg1 && (
+              <PrintFmSvgChart
+                fmResult={activeLink.relaySummary.leg1}
+                title={`ช่วงที่ 1 (Tx → Relay: ${activeLink.relaySummary.leg1DistKm.toFixed(1)} กม. • ${activeLink.relaySummary.leg1.status})`}
+                sourceLabel={activeLink.leg1Elev?.sourceLabel}
+              />
+            )}
+          </div>
+
+          {mode === 'FM' && activeLink.relaySummary && activeLink.relaySummary.leg2 && (
             <PrintFmSvgChart
-              fmResult={activeLink.fmResult}
-              title={`หน้าตัดภูมิประเทศ 50 จุด (${activeLink.distanceKm.toFixed(1)} กม. • Clutter: ${clutterProfile?.label || '0 dB'})`}
+              fmResult={activeLink.relaySummary.leg2}
+              title={`ช่วงที่ 2 (Relay → Rx: ${activeLink.relaySummary.leg2DistKm.toFixed(1)} กม. • ${activeLink.relaySummary.leg2.status})`}
+              sourceLabel={activeLink.leg2Elev?.sourceLabel}
             />
-          )}
-
-          {mode === 'FM' && activeLink.relaySummary && (
-            <>
-              {activeLink.relaySummary.leg1 && (
-                <PrintFmSvgChart
-                  fmResult={activeLink.relaySummary.leg1}
-                  title={`ช่วงที่ 1 (Tx → Relay: ${activeLink.relaySummary.leg1DistKm.toFixed(1)} กม. • ${activeLink.relaySummary.leg1.status})`}
-                />
-              )}
-              {activeLink.relaySummary.leg2 && (
-                <PrintFmSvgChart
-                  fmResult={activeLink.relaySummary.leg2}
-                  title={`ช่วงที่ 2 (Relay → Rx: ${activeLink.relaySummary.leg2DistKm.toFixed(1)} กม. • ${activeLink.relaySummary.leg2.status})`}
-                />
-              )}
-            </>
           )}
 
           {mode === 'AM' && activeLink.amResult && (

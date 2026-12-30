@@ -15,25 +15,17 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_M
 
 /**
  * Deterministic synthetic Thailand terrain model for offline fallback.
- * Captures macro topographic regions of Thailand:
- * - Northern mountain chains (Thanon Thong Chai, Daen Lao, Phi Pan Nam)
- * - Western Tenasserim range
- * - Phetchabun / Dong Phaya Yen escarpment & Khorat Plateau
- * - Central Chao Phraya alluvial plain
- * - Southern Sankalakhiri / Banthad mountain spine
+ * Captures macro topographic regions of Thailand including Eastern Sa Kaeo / Sankamphaeng / Bantad / Khao Soi Dao ranges.
  */
 export function estimateSimulatedThailandElevation(lat, lon) {
-  let base = 15;
+  let base = 20;
 
-  // Northern highlands (lat > 17.2)
+  // Northern highlands (lat > 16.8)
   if (lat > 16.8) {
     const northFactor = Math.min(1, (lat - 16.8) / 2.6);
     base += 260 * northFactor;
-    // Thanon Thong Chai & Daen Lao ridges (west of 99.3E)
     const ridge1 = Math.exp(-(((lon - 98.45) / 0.45) ** 2)) * 980 * northFactor;
-    // Doi Suthep / Khun Tan ridge (~98.9E - 99.3E)
     const ridge2 = Math.exp(-(((lon - 98.92) / 0.22) ** 2)) * 720 * northFactor;
-    // Phi Pan Nam / Nan mountains (~100.6E - 101.2E)
     const ridge3 = Math.exp(-(((lon - 100.85) / 0.4) ** 2)) * 680 * northFactor;
     base += ridge1 + ridge2 + ridge3;
   }
@@ -44,49 +36,62 @@ export function estimateSimulatedThailandElevation(lat, lon) {
     base += westRidge;
   }
 
-  // Phetchabun / Dong Phaya Yen / Khao Yai range separating Central & Isan
-  if (lat >= 14.0 && lat <= 17.5) {
+  // Phetchabun / Dong Phaya Yen / Khao Yai / Sankamphaeng (Nakhon Ratchasima - Prachin Buri - Sa Kaeo North)
+  if (lat >= 13.8 && lat <= 17.5) {
     const khaoYai =
-      Math.exp(-(((lat - 14.45) / 0.4) ** 2 + ((lon - 101.35) / 0.45) ** 2)) * 680;
+      Math.exp(-(((lat - 14.45) / 0.42) ** 2 + ((lon - 101.4) / 0.55) ** 2)) * 700;
+    const pangSida =
+      Math.exp(-(((lat - 14.12) / 0.28) ** 2 + ((lon - 102.3) / 0.55) ** 2)) * 460;
     const phetchabun =
       Math.exp(-(((lon - 101.05) / 0.35) ** 2)) *
       Math.max(0, 1 - Math.abs(lat - 16.2) / 1.8) *
       540;
-    base += khaoYai + phetchabun;
+    base += khaoYai + pangSida + phetchabun;
+  }
+
+  // Eastern Thailand (Sa Kaeo / Chanthaburi / Trat: Aranyaprathet basin ~45m + Khao Ang Rue Nai + Khao Soi Dao / Bantad range)
+  if (lat >= 12.0 && lat <= 14.3 && lon >= 101.5 && lon <= 103.0) {
+    base += 32; // Eastern undulating plain (~45–60m around Sa Kaeo / Aranyaprathet)
+    const khaoAngRueNai =
+      Math.exp(-(((lat - 13.42) / 0.25) ** 2 + ((lon - 101.85) / 0.28) ** 2)) * 380;
+    const khaoChakan =
+      Math.exp(-(((lat - 13.66) / 0.12) ** 2 + ((lon - 102.08) / 0.15) ** 2)) * 220;
+    const khaoSoiDao =
+      Math.exp(-(((lat - 13.1) / 0.26) ** 2 + ((lon - 102.22) / 0.28) ** 2)) * 920;
+    const borderHills =
+      Math.exp(-(((lat - 13.45) / 0.22) ** 2 + ((lon - 102.72) / 0.18) ** 2)) * 260;
+    base += khaoAngRueNai + khaoChakan + khaoSoiDao + borderHills;
   }
 
   // Khorat Plateau (Isan)
   if (lat >= 14.3 && lat <= 18.2 && lon >= 101.6) {
     base += 165;
-    // Phu Phan hills
     const phuPhan =
       Math.exp(-(((lat - 16.95) / 0.45) ** 2 + ((lon - 103.85) / 0.55) ** 2)) * 280;
     base += phuPhan;
   }
 
-  // Southern peninsula mountain spine (Phuket / Nakhon Si Thammarat / Sankalakhiri)
+  // Southern peninsula mountain spine
   if (lat < 11.5) {
     const spineLon = 99.6 + Math.max(0, (9.0 - lat) * 0.42);
     const southRidge = Math.exp(-(((lon - spineLon) / 0.28) ** 2)) * 520;
-    // Budo-Su-ngai Padi / Yala border hills
     const deepSouth =
       Math.exp(-(((lat - 6.2) / 0.55) ** 2 + ((lon - 101.3) / 0.55) ** 2)) * 450;
     base += southRidge + deepSouth;
   }
 
-  // Central Chao Phraya valley depression (keep flat around Bangkok-Ayutthaya)
+  // Central Chao Phraya valley depression
   const centralFlat = Math.exp(
-    -(((lat - 14.2) / 1.15) ** 2 + ((lon - 100.45) / 0.7) ** 2)
+    -(((lat - 14.2) / 1.1) ** 2 + ((lon - 100.45) / 0.65) ** 2)
   );
   base = base * (1 - 0.85 * centralFlat) + 8 * centralFlat;
 
-  // Deterministic multi-scale terrain undulation
   const ripple =
-    Math.sin(lat * 21.7 + lon * 17.3) * 35 +
-    Math.cos(lat * 47.1 - lon * 39.2) * 20 +
-    Math.sin(lat * 89.3 + lon * 73.1) * 10;
+    Math.sin(lat * 21.7 + lon * 17.3) * 28 +
+    Math.cos(lat * 47.1 - lon * 39.2) * 16 +
+    Math.sin(lat * 89.3 + lon * 73.1) * 9;
 
-  const roughScale = base > 120 ? 1.0 : 0.2;
+  const roughScale = base > 110 ? 1.0 : 0.28;
   return Math.max(2, Math.round(base + ripple * roughScale));
 }
 
@@ -94,6 +99,35 @@ export function buildSimulatedProfile(pathPoints) {
   return pathPoints.map((pt) => ({
     ...pt,
     elevationM: estimateSimulatedThailandElevation(pt.lat, pt.lon),
+  }));
+}
+
+/**
+ * Primary (CORS-native, fast, high-reliability): Open-Meteo Copernicus DEM 90m/30m API
+ * Supports up to 100 coordinates per GET request with Access-Control-Allow-Origin: *
+ */
+async function fetchFromOpenMeteo(pathPoints) {
+  const lats = pathPoints.map((p) => p.lat.toFixed(5)).join(',');
+  const lons = pathPoints.map((p) => p.lon.toFixed(5)).join(',');
+  const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lons}`;
+
+  const res = await fetchWithTimeout(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Open-Meteo HTTP ${res.status}`);
+  }
+
+  const data = await res.json();
+  if (!Array.isArray(data?.elevation) || data.elevation.length !== pathPoints.length) {
+    throw new Error('Open-Meteo returned incomplete elevation array');
+  }
+
+  return pathPoints.map((pt, idx) => ({
+    ...pt,
+    elevationM: Math.round(Number(data.elevation[idx] ?? 0)),
   }));
 }
 
@@ -154,10 +188,11 @@ async function fetchFromOpenTopoData(pathPoints) {
 }
 
 /**
- * Fetch 50-point elevation profile between Tx and Rx with automatic cascade:
- * 1) Open-Elevation API
- * 2) OpenTopoData SRTM30m
- * 3) Offline Thailand Terrain Simulation
+ * Fetch 50-point real elevation profile between Tx and Rx with 4-tier cascade:
+ * 1) Open-Meteo Copernicus DEM (CORS-native, fastest & most reliable on GitHub Pages)
+ * 2) Open-Elevation API
+ * 3) OpenTopoData SRTM30m
+ * 4) Offline Thailand Terrain Simulation
  */
 export async function fetchElevationProfile(tx, rx, options = {}) {
   const { numPoints = 50, forceSimulated = false } = options;
@@ -174,39 +209,52 @@ export async function fetchElevationProfile(tx, rx, options = {}) {
     };
   }
 
-  // Primary: Open-Elevation API
+  // Tier 1: Open-Meteo Copernicus DEM (CORS-enabled)
   try {
-    const elevated = await fetchFromOpenElevation(points);
+    const elevated = await fetchFromOpenMeteo(points);
     return {
       totalDistanceKm,
       points: elevated,
-      source: 'open-elevation',
-      sourceLabel: 'Open-Elevation API (ข้อมูลจริง)',
+      source: 'open-meteo',
+      sourceLabel: 'Copernicus DEM (ข้อมูลความสูงจริง)',
       warning: null,
       fetchedAt: new Date().toISOString(),
     };
-  } catch (err1) {
-    // Fallback 1: OpenTopoData SRTM30m
+  } catch (err0) {
+    // Tier 2: Open-Elevation API
     try {
-      const elevated = await fetchFromOpenTopoData(points);
+      const elevated = await fetchFromOpenElevation(points);
       return {
         totalDistanceKm,
         points: elevated,
-        source: 'opentopodata',
-        sourceLabel: 'OpenTopoData SRTM30m (Fallback)',
-        warning: `Open-Elevation ไม่ตอบสนอง (${err1.message}) — สลับใช้ข้อมูลจริงจาก OpenTopoData SRTM30m อัตโนมัติ`,
+        source: 'open-elevation',
+        sourceLabel: 'Open-Elevation API (ข้อมูลจริง)',
+        warning: null,
         fetchedAt: new Date().toISOString(),
       };
-    } catch (err2) {
-      // Fallback 2: Offline simulation
-      return {
-        totalDistanceKm,
-        points: buildSimulatedProfile(points),
-        source: 'simulated',
-        sourceLabel: 'โหมดจำลองภูมิประเทศ (ออฟไลน์)',
-        warning: `ไม่สามารถเชื่อมต่อ API ภูมิประเทศได้ (${err1.message} / ${err2.message}) — ระบบสลับสู่โหมดจำลองภูมิประเทศประเทศไทยอัตโนมัติ`,
-        fetchedAt: new Date().toISOString(),
-      };
+    } catch (err1) {
+      // Tier 3: OpenTopoData SRTM30m
+      try {
+        const elevated = await fetchFromOpenTopoData(points);
+        return {
+          totalDistanceKm,
+          points: elevated,
+          source: 'opentopodata',
+          sourceLabel: 'OpenTopoData SRTM30m (ข้อมูลจริง)',
+          warning: null,
+          fetchedAt: new Date().toISOString(),
+        };
+      } catch (err2) {
+        // Tier 4: Offline simulation
+        return {
+          totalDistanceKm,
+          points: buildSimulatedProfile(points),
+          source: 'simulated',
+          sourceLabel: 'โหมดจำลองภูมิประเทศ (ออฟไลน์)',
+          warning: `ไม่สามารถเชื่อมต่อ API ความสูงจริงได้ (${err0.message} / ${err1.message} / ${err2.message}) — สลับใช้โหมดจำลองอัตโนมัติ`,
+          fetchedAt: new Date().toISOString(),
+        };
+      }
     }
   }
 }

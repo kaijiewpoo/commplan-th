@@ -232,9 +232,7 @@ export default function PrintMapView({
         label: isActive ? `L1: ${d1.toFixed(1)} กม. • ${b1.azimuth.toFixed(1)}°` : null,
         isActive,
         worst:
-          isActive &&
-          lnk.relaySummary.leg1?.worstPoint &&
-          (lnk.relaySummary.leg1.isLosBlocked || !lnk.relaySummary.leg1.isFresnel60Clear)
+          isActive && lnk.relaySummary.leg1?.worstPoint && lnk.relaySummary.leg1.hasSignificantObstruction
             ? layout.project(lnk.relaySummary.leg1.worstPoint.lat, lnk.relaySummary.leg1.worstPoint.lon)
             : null,
       });
@@ -246,9 +244,7 @@ export default function PrintMapView({
         label: `L2: ${d2.toFixed(1)} กม. • ${b2.azimuth.toFixed(1)}°`,
         isActive,
         worst:
-          isActive &&
-          lnk.relaySummary.leg2?.worstPoint &&
-          (lnk.relaySummary.leg2.isLosBlocked || !lnk.relaySummary.leg2.isFresnel60Clear)
+          isActive && lnk.relaySummary.leg2?.worstPoint && lnk.relaySummary.leg2.hasSignificantObstruction
             ? layout.project(lnk.relaySummary.leg2.worstPoint.lat, lnk.relaySummary.leg2.worstPoint.lon)
             : null,
       });
@@ -263,9 +259,7 @@ export default function PrintMapView({
         dashed: mode === 'AM' || res?.statusCode === 'blocked',
         isActive,
         worst:
-          mode === 'FM' &&
-          lnk.fmResult?.worstPoint &&
-          (lnk.fmResult.isLosBlocked || !lnk.fmResult.isFresnel60Clear)
+          mode === 'FM' && lnk.fmResult?.worstPoint && lnk.fmResult.hasSignificantObstruction
             ? layout.project(lnk.fmResult.worstPoint.lat, lnk.fmResult.worstPoint.lon)
             : null,
       });

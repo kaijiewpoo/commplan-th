@@ -190,10 +190,12 @@ export function analyzeFmLink({
 
   const isLosBlocked = worstClearanceM < 0;
   const isFresnel60Clear = worstFresnelPct >= 60;
+  let hasSignificantObstruction = false;
 
   if (isLosBlocked) {
     status = 'ติดภูเขา';
     statusCode = 'blocked';
+    hasSignificantObstruction = true;
     const isMainlyCurvature =
       worstPoint &&
       worstPoint.losM >= worstPoint.elevationM &&
@@ -204,7 +206,7 @@ export function analyzeFmLink({
       recommendation =
         'ระยะทางเกินขอบฟ้าวิทยุ แนะนำเพิ่มความสูงเสาอากาศ ตั้งสถานีทวนสัญญาณ (Repeater) หรือสลับไปใช้โหมด AM (HF/NVIS)';
     } else {
-      statusReason = `ภูมิประเทศ/ภูเขาสูง ${worstPoint?.elevationM ?? 0} ม. ที่ระยะ ${worstPoint?.distanceKm ?? 0} กม. บดบังเส้น LOS ลึก ${Math.abs(worstClearanceM).toFixed(1)} ม. (สูญเสียการเลี้ยวเบน ${diffractionLossDb.toFixed(1)} dB)`;
+      statusReason = `ภูเขา/สันเนินสูง ${worstPoint?.elevationM ?? 0} ม. ที่ระยะ ${worstPoint?.distanceKm ?? 0} กม. บดบังเส้น LOS ลึก ${Math.abs(worstClearanceM).toFixed(1)} ม. (สูญเสียการเลี้ยวเบน ${diffractionLossDb.toFixed(1)} dB)`;
       recommendation =
         'แนะนำย้ายสถานีขึ้นยอดเนิน/เพิ่มความสูงเสา ตั้งสถานีรีเลย์บนยอดเขา หรือเปลี่ยนมาใช้วิทยุ AM ย่าน HF/NVIS เพื่อส่งคลื่นข้ามภูเขา';
     }
@@ -214,22 +216,29 @@ export function analyzeFmLink({
     statusReason = `แนวสายตาปลอดโปร่งแต่กำลังสัญญาณรับ (${rxPowerDbm.toFixed(1)} dBm) ต่ำกว่าความไวเครื่องรับ (${rxSensitivityDbm} dBm)`;
     recommendation =
       'แนะนำเพิ่มกำลังส่งวิทยุ เปลี่ยนใช้สายอากาศอัตราขยายสูง (เช่น Yagi 9 dBi หรือ Collinear 6 dBi) หรือลดความถี่ลงย่าน VHF';
-  } else if (!isFresnel60Clear || fadeMarginDb < 12) {
+  } else if (fadeMarginDb < 12) {
     status = 'สัญญาณอ่อน';
     statusCode = 'weak';
-    if (!isFresnel60Clear) {
-      statusReason = `ภูมิประเทศรุกล้ำเขต 1st Fresnel Zone 60% ที่ระยะ ${worstPoint?.distanceKm ?? 0} กม. (เคลียร์เพียง ${worstFresnelPct.toFixed(0)}%) และมี Fade Margin ${fadeMarginDb.toFixed(1)} dB`;
-      recommendation =
-        'สัญญาณอาจขาดหายหรือมีเสียงซ่า แนะนำยกความสูงเสาอากาศเพิ่มอีก 5–15 ม. หรือใช้สายอากาศทิศทาง Yagi เพื่อเพิ่มเกนสัญญาณ';
-    } else {
-      statusReason = `เขต Fresnel เคลียร์ ${worstFresnelPct.toFixed(0)}% แต่มี Fade Margin ต่ำ (${fadeMarginDb.toFixed(1)} dB < 12 dB)`;
-      recommendation =
-        'แนะนำเพิ่มกำลังส่ง ลดความสูญเสียสายนำสัญญาณ หรือเปลี่ยนเป็นสายอากาศเกนสูงเพื่อเผื่อสัญญาณจางหายจากฝน/ต้นไม้';
-    }
+    hasSignificantObstruction = !isFresnel60Clear;
+    statusReason = `แนวสายตาปลอดโปร่งแต่มี Fade Margin ต่ำ (${fadeMarginDb.toFixed(1)} dB < 12 dB • Fresnel เคลียร์ ${worstFresnelPct.toFixed(0)}%)`;
+    recommendation =
+      'แนะนำเพิ่มกำลังส่ง ลดความสูญเสียสายนำสัญญาณ หรือเปลี่ยนเป็นสายอากาศเกนสูงเพื่อเผื่อสัญญาณจางหายจากฝน/ต้นไม้';
+  } else if (!isFresnel60Clear && fadeMarginDb < 25) {
+    status = 'สัญญาณอ่อน';
+    statusCode = 'weak';
+    hasSignificantObstruction = true;
+    statusReason = `ภูมิประเทศรุกล้ำเขต 1st Fresnel Zone 60% ที่ระยะ ${worstPoint?.distanceKm ?? 0} กม. (เคลียร์ ${worstFresnelPct.toFixed(0)}%) และ Fade Margin ปานกลาง (+${fadeMarginDb.toFixed(1)} dB)`;
+    recommendation =
+      'สัญญาณอาจมีเสียงซ่า แนะนำยกความสูงเสาอากาศเพิ่มอีก 5–15 ม. หรือใช้สายอากาศเกนสูงเพื่อเพิ่มความเสถียร';
   } else {
     status = 'ติดต่อได้ชัดเจน';
     statusCode = 'clear';
-    statusReason = `แนวสายตา (LOS) และเขต 1st Fresnel Zone 60% ปลอดโปร่ง (${Math.min(999, worstFresnelPct).toFixed(0)}%) พร้อม Fade Margin +${fadeMarginDb.toFixed(1)} dB`;
+    hasSignificantObstruction = false;
+    if (!isFresnel60Clear) {
+      statusReason = `แนวสายตา (LOS) ปลอดโปร่งและมี Fade Margin สูงมาก (+${fadeMarginDb.toFixed(1)} dB) แม้ความถี่ ${freqMHz.toFixed(1)} MHz จะมีลำคลื่น Fresnel กว้างแตะพื้นดิน (เคลียร์ ${worstFresnelPct.toFixed(0)}%) แต่สัญญาณแรงชัดเจนเต็มที่`;
+    } else {
+      statusReason = `แนวสายตา (LOS) และเขต 1st Fresnel Zone 60% ปลอดโปร่ง (${Math.min(999, worstFresnelPct).toFixed(0)}%) พร้อม Fade Margin +${fadeMarginDb.toFixed(1)} dB`;
+    }
     recommendation =
       'เงื่อนไขการติดต่อสื่อสารอยู่ในเกณฑ์ดีเยี่ยม สามารถติดต่อสื่อสารด้วยเสียงได้คมชัดเต็มที่';
   }
@@ -240,6 +249,8 @@ export function analyzeFmLink({
     rxGroundM,
     txTipM,
     rxTipM,
+    txAntHeightM,
+    rxAntHeightM,
     maxTerrainM,
     maxBulgeM,
     maxR1M,
@@ -248,6 +259,7 @@ export function analyzeFmLink({
     worstFresnelPct,
     isLosBlocked,
     isFresnel60Clear,
+    hasSignificantObstruction,
     radioHorizonAntKm,
     radioHorizonEffectiveKm,
     fsplDb,

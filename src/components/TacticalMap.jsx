@@ -350,11 +350,7 @@ export default function TacticalMap({
         });
       }
 
-      if (
-        isActive &&
-        fmLegResult?.worstPoint &&
-        (fmLegResult.isLosBlocked || !fmLegResult.isFresnel60Clear)
-      ) {
+      if (isActive && fmLegResult?.worstPoint && fmLegResult.hasSignificantObstruction) {
         const wp = fmLegResult.worstPoint;
         const obsMarker = L.marker([wp.lat, wp.lon], {
           icon: createObstructionIcon(),
