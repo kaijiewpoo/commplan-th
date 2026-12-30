@@ -290,7 +290,6 @@ export default function PrintReport({
   txStation,
   relayStation,
   stationMgrsMap,
-  radios,
   antennas,
   netLinks,
   activeLink,
@@ -367,14 +366,13 @@ export default function PrintReport({
               <th className="border border-slate-300 px-2 py-1">ชื่อสถานี</th>
               <th className="border border-slate-300 px-2 py-1">พิกัด WGS84</th>
               <th className="border border-slate-300 px-2 py-1">พิกัด MGRS</th>
-              <th className="border border-slate-300 px-2 py-1">วิทยุ / สายอากาศ / เสา</th>
+              <th className="border border-slate-300 px-2 py-1">กำลังส่ง / รูปแบบสายอากาศ / เสา</th>
             </tr>
           </thead>
           <tbody>
             {stations.map((st) => {
-              const r = radios.find((x) => x.id === st.radioId);
               const a = antennas.find((x) => x.id === st.antennaId);
-              const symType = st.symbolType || getDefaultSymbolType(st.role, st.radioId);
+              const symType = st.symbolType || getDefaultSymbolType(st.role);
               return (
                 <tr key={st.id}>
                   <td className="border border-slate-300 px-2 py-1 font-semibold">
@@ -398,7 +396,7 @@ export default function PrintReport({
                     {stationMgrsMap[st.id] || ''}
                   </td>
                   <td className="border border-slate-300 px-2 py-1">
-                    {r?.shortName || st.radioId} ({st.powerW}W) • {a?.shortName || st.antennaId} • {st.antHeightM} ม.
+                    {st.powerW} W • {a?.shortName || st.antennaId} • เสา {st.antHeightM} ม.
                   </td>
                 </tr>
               );

@@ -71,42 +71,45 @@ function createStationObject({
   name,
   lat,
   lon,
-  radioId,
+  powerW,
   antennaId,
   antHeightM,
+  rxSensitivityDbm,
+  cableLossDb,
   symbolType,
   echelon = 'none',
   mode = 'FM',
 }) {
-  const defaultRadioId =
-    radioId ||
-    (role === 'tx' || role === 'relay'
-      ? 'base'
-      : mode === 'AM'
-        ? 'harris_hf'
-        : 'manpack');
-  const radio = presets.radios.find((r) => r.id === defaultRadioId) || presets.radios[0];
+  const isBaseRole = role === 'tx' || role === 'relay';
+  const defaultPowerW = isBaseRole ? 50 : 20;
+  const defaultAntHeightM = isBaseRole ? 15 : 3;
   const defaultAntId =
-    antennaId ||
-    (mode === 'AM'
-      ? 'nvis_inv_v'
-      : role === 'tx' || role === 'relay'
-        ? 'collinear'
-        : radio.defaultAntennaId);
+    antennaId && presets.antennas.some((a) => a.id === antennaId)
+      ? antennaId
+      : mode === 'AM'
+        ? 'nvis_inv_v'
+        : isBaseRole
+          ? 'collinear'
+          : 'whip';
 
   return {
     id: `st_${Date.now()}_${stationSeq++}`,
     role,
-    name: name || (role === 'tx' ? 'สถานีแม่ข่าย (Tx)' : role === 'relay' ? 'สถานีทวนสัญญาณ (RLY)' : 'สถานีลูกข่าย (Rx)'),
+    name:
+      name ||
+      (role === 'tx'
+        ? 'สถานีแม่ข่าย (Tx)'
+        : role === 'relay'
+          ? 'สถานีทวนสัญญาณ (RLY)'
+          : 'สถานีลูกข่าย (Rx)'),
     lat: Number(lat.toFixed(6)),
     lon: Number(lon.toFixed(6)),
-    radioId: radio.id,
+    powerW: Number.isFinite(powerW) && powerW > 0 ? powerW : defaultPowerW,
     antennaId: defaultAntId,
-    powerW: radio.powerW,
-    rxSensitivityDbm: radio.rxSensitivityDbm,
-    cableLossDb: radio.cableLossDb,
-    antHeightM: antHeightM ?? radio.defaultAntHeightM,
-    symbolType: symbolType || getDefaultSymbolType(role, radio.id),
+    rxSensitivityDbm: Number.isFinite(rxSensitivityDbm) ? rxSensitivityDbm : -118,
+    cableLossDb: Number.isFinite(cableLossDb) ? cableLossDb : isBaseRole ? 1.5 : 1.0,
+    antHeightM: Number.isFinite(antHeightM) && antHeightM >= 0.5 ? antHeightM : defaultAntHeightM,
+    symbolType: symbolType || getDefaultSymbolType(role),
     echelon: echelon || 'none',
   };
 }
@@ -590,12 +593,11 @@ export default function App() {
     setStations((prev) =>
       prev.map((s) => {
         if (s.id === stationId) {
-          const isDefaultOld =
-            !s.symbolType || s.symbolType === getDefaultSymbolType(s.role, s.radioId);
+          const isDefaultOld = !s.symbolType || s.symbolType === getDefaultSymbolType(s.role);
           return {
             ...s,
             role: newRole,
-            symbolType: isDefaultOld ? getDefaultSymbolType(newRole, s.radioId) : s.symbolType,
+            symbolType: isDefaultOld ? getDefaultSymbolType(newRole) : s.symbolType,
           };
         }
         if (newRole === 'tx' && s.role === 'tx') return { ...s, role: 'rx' };
@@ -705,7 +707,6 @@ export default function App() {
       freqMHz,
       stations,
       stationMgrsMap,
-      radios: presets.radios,
       antennas: presets.antennas,
       netLinks,
       activeLink,
@@ -1176,7 +1177,7 @@ export default function App() {
                               onChange={handleUpdateStation}
                               onChangeRole={(newRole) => handleChangeStationRole(st.id, newRole)}
                               onDelete={() => handleDeleteStation(st.id)}
-                              radios={presets.radios}
+                              powerPresetsW={presets.powerPresetsW}
                               antennas={presets.antennas}
                               mode={mode}
                               isPickActive={
@@ -1829,7 +1830,6 @@ export default function App() {
         txStation={txStation}
         relayStation={relayStation}
         stationMgrsMap={stationMgrsMap}
-        radios={presets.radios}
         antennas={presets.antennas}
         netLinks={netLinks}
         activeLink={activeLink}

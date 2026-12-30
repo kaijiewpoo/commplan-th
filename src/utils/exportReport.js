@@ -6,7 +6,6 @@ export function exportCommPlanCsv({
   freqMHz,
   stations,
   stationMgrsMap,
-  radios,
   antennas,
   netLinks,
   activeLink,
@@ -33,18 +32,17 @@ export function exportCommPlanCsv({
     mode === 'FM' ? ['สภาพแวดล้อม (Clutter Loss)', clutterProfile?.label || '0 dB', '', '', '', '', ''] : [],
     [],
     ['--- 1. รายชื่อสถานีวิทยุทั้งหมด ---', '', '', '', '', '', ''],
-    ['บทบาท', 'ชื่อสถานี', 'พิกัด WGS84 (Lat, Lon)', 'พิกัด MGRS', 'วิทยุ / กำลังส่ง', 'สายอากาศ', 'ความสูงเสา (ม.) / Cable (dB)'],
+    ['บทบาท', 'ชื่อสถานี', 'พิกัด WGS84 (Lat, Lon)', 'พิกัด MGRS', 'กำลังส่ง (Watt)', 'รูปแบบสายอากาศ', 'ความสูงเสา (ม.) / Cable (dB)'],
   ];
 
   for (const st of stations) {
-    const r = radios.find((item) => item.id === st.radioId);
     const a = antennas.find((item) => item.id === st.antennaId);
     rows.push([
       roleLabel[st.role] || st.role,
       st.name,
       `${st.lat.toFixed(6)}, ${st.lon.toFixed(6)}`,
       stationMgrsMap[st.id] || '',
-      `${r?.shortName || st.radioId} (${st.role === 'rx' ? `Sens ${st.rxSensitivityDbm} dBm` : `${st.powerW} W`})`,
+      `${st.powerW} W`,
       `${a?.shortName || st.antennaId}`,
       `${st.antHeightM} ม. / ${st.cableLossDb} dB`,
     ]);

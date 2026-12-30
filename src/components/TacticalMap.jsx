@@ -27,7 +27,7 @@ const TILE_LAYERS = {
 };
 
 function createStationMarkerIcon(station, badgeText, isSelected, symbolTheme) {
-  const symbolType = station.symbolType || getDefaultSymbolType(station.role, station.radioId);
+  const symbolType = station.symbolType || getDefaultSymbolType(station.role);
   return L.divIcon({
     className: `custom-mil-marker-${station.role}`,
     iconSize: [64, 56],

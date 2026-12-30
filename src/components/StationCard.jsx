@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import {
-  Radio,
+  Zap,
   Antenna,
   Copy,
   Check,
@@ -21,13 +21,13 @@ export default function StationCard({
   symbolTheme = 'nato',
   isExpanded,
   isSelectedLink,
-  linkStatus, // optional { status, statusCode, distanceKm } for rx rows
+  linkStatus,
   onToggleExpand,
   onSelectLink,
   onChange,
   onChangeRole,
   onDelete,
-  radios,
+  powerPresetsW = [5, 15, 20, 50, 100],
   antennas,
   mode,
   isPickActive,
@@ -36,7 +36,7 @@ export default function StationCard({
 }) {
   const isTx = station.role === 'tx';
   const isRelay = station.role === 'relay';
-  const activeSymbolType = station.symbolType || getDefaultSymbolType(station.role, station.radioId);
+  const activeSymbolType = station.symbolType || getDefaultSymbolType(station.role);
   const activeEchelon = station.echelon || 'none';
 
   const [mgrsInput, setMgrsInput] = useState(() => latLonToMgrs(station.lat, station.lon));
@@ -58,19 +58,6 @@ export default function StationCard({
     } else {
       setMgrsError(val.trim().length > 0);
     }
-  };
-
-  const handleRadioSelect = (radioId) => {
-    const r = radios.find((item) => item.id === radioId);
-    if (!r) return;
-    onChange({
-      ...station,
-      radioId: r.id,
-      powerW: r.powerW,
-      rxSensitivityDbm: r.rxSensitivityDbm,
-      cableLossDb: r.cableLossDb,
-      antHeightM: r.defaultAntHeightM,
-    });
   };
 
   const handleCopyMgrs = async (e) => {
@@ -278,36 +265,58 @@ export default function StationCard({
             </div>
           </div>
 
-          {/* Radio + Antenna + Height (Simple Core Controls) */}
-          <div className="space-y-1.5">
+          {/* Power (Watts Only) + Antenna Pattern + Height */}
+          <div className="space-y-2">
             <div>
-              <label className="mb-0.5 flex items-center gap-1 text-[10px] text-emerald-400/80">
-                <Radio className="h-3 w-3" />
-                เครื่องวิทยุ
-              </label>
-              <select
-                value={station.radioId}
-                onChange={(e) => handleRadioSelect(e.target.value)}
-                className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-emerald-400"
-              >
-                {radios.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name} — {r.powerLabel}
-                  </option>
+              <div className="mb-1 flex items-center justify-between text-[10px]">
+                <span className="flex items-center gap-1 text-emerald-400/80">
+                  <Zap className="h-3 w-3" />
+                  กำลังส่งเครื่อง (Watt)
+                </span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min="0.5"
+                    max="1000"
+                    step="1"
+                    value={station.powerW}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      if (Number.isFinite(v) && v > 0) onChange({ ...station, powerW: v });
+                    }}
+                    className="font-mono w-16 rounded border border-emerald-500/35 bg-[#060c08] px-1.5 py-0.5 text-right text-[11px] font-bold tracking-wider text-emerald-300 outline-none focus:border-emerald-400"
+                  />
+                  <span className="font-mono text-[10px] text-slate-400">W</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {powerPresetsW.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => onChange({ ...station, powerW: w })}
+                    className={`font-mono rounded border py-1 text-[10px] font-semibold tracking-wider transition ${
+                      Number(station.powerW) === w
+                        ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
+                        : 'border-emerald-500/20 bg-[#060c08] text-slate-300 hover:border-emerald-400/50'
+                    }`}
+                  >
+                    {w}W
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-1.5">
               <div className="col-span-2">
                 <label className="mb-0.5 flex items-center gap-1 text-[10px] text-emerald-400/80">
                   <Antenna className="h-3 w-3" />
-                  สายอากาศ
+                  รูปแบบสายอากาศ
                 </label>
                 <select
                   value={station.antennaId}
                   onChange={(e) => onChange({ ...station, antennaId: e.target.value })}
-                  className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-emerald-400"
+                  className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400 sm:py-1"
                 >
                   {antennas.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -328,13 +337,13 @@ export default function StationCard({
                     const v = parseFloat(e.target.value);
                     if (Number.isFinite(v) && v >= 0.5) onChange({ ...station, antHeightM: v });
                   }}
-                  className="font-mono w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1 text-[11px] tracking-wider text-slate-100 outline-none focus:border-emerald-400"
+                  className="font-mono w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1.5 text-[11px] tracking-wider text-slate-100 outline-none focus:border-emerald-400 sm:py-1"
                 />
               </div>
             </div>
           </div>
 
-          {/* Collapsible Advanced Settings (Lat/Lon, Power, Sens, Cable Loss) */}
+          {/* Collapsible Advanced Settings (Lat/Lon, Sens, Cable Loss) */}
           <div className="pt-0.5">
             <button
               type="button"
@@ -342,7 +351,7 @@ export default function StationCard({
               className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 hover:text-emerald-300"
             >
               <Sliders className="h-3 w-3" />
-              {showAdvanced ? 'ซ่อนค่าละเอียด' : 'ปรับค่าละเอียด (Lat/Lon, กำลังส่ง, Cable Loss)'}
+              {showAdvanced ? 'ซ่อนค่าละเอียด' : 'ปรับค่าละเอียด (Lat/Lon, ความไวรับ, Cable Loss)'}
             </button>
 
             {showAdvanced && (
@@ -380,24 +389,9 @@ export default function StationCard({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   <div>
-                    <label className="mb-0.5 block text-[9.5px] text-slate-400">กำลัง (W)</label>
-                    <input
-                      type="number"
-                      min="0.5"
-                      max="1000"
-                      step="1"
-                      value={station.powerW}
-                      onChange={(e) => {
-                        const v = parseFloat(e.target.value);
-                        if (Number.isFinite(v) && v > 0) onChange({ ...station, powerW: v });
-                      }}
-                      className="font-mono w-full rounded border border-emerald-500/20 bg-[#060c08] px-1.5 py-0.5 text-[10.5px] text-slate-100 outline-none focus:border-emerald-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-0.5 block text-[9.5px] text-slate-400">ไวรับ (dBm)</label>
+                    <label className="mb-0.5 block text-[9.5px] text-slate-400">ความไวรับ (dBm)</label>
                     <input
                       type="number"
                       min="-140"
@@ -412,7 +406,7 @@ export default function StationCard({
                     />
                   </div>
                   <div>
-                    <label className="mb-0.5 block text-[9.5px] text-slate-400">Cable (dB)</label>
+                    <label className="mb-0.5 block text-[9.5px] text-slate-400">Cable Loss (dB)</label>
                     <input
                       type="number"
                       min="0"

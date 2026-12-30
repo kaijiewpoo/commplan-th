@@ -453,7 +453,7 @@ export default function PrintMapView({
                     ? 'RX'
                     : `R${rxIdx}`;
 
-            const symType = st.symbolType || getDefaultSymbolType(st.role, st.radioId);
+            const symType = st.symbolType || getDefaultSymbolType(st.role);
             const innerSvg = buildMilSymbolInnerSvg({
               symbolType: symType,
               echelon: st.echelon || 'none',

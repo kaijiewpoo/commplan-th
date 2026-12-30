@@ -50,12 +50,9 @@ export const MIL_ECHELONS = [
   { id: 'brigade', label: 'กองพลน้อย (X)', mark: 'X' },
 ];
 
-export function getDefaultSymbolType(role, radioId = '') {
+export function getDefaultSymbolType(role) {
   if (role === 'tx') return 'signal_hq';
   if (role === 'relay') return 'radio_relay';
-  if (radioId === 'mobile' || radioId === 'icom_mobile') return 'mobile_radio';
-  if (radioId === 'base') return 'radio_tower';
-  if (radioId === 'handheld' || radioId === 'prc152' || radioId === 'prc77') return 'recon_manpack';
   return 'signal_unit';
 }
 
