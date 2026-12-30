@@ -11,6 +11,7 @@ export function buildShareUrl(state) {
   params.set('ts', state.timeSlot);
   params.set('sol', state.solarActivity);
   params.set('cl', state.clutterId || 'open');
+  params.set('sym', state.symbolTheme || 'nato');
 
   // Compact station array encoding
   const compactStations = (state.stations || []).map((st) => ({
@@ -24,6 +25,8 @@ export function buildShareUrl(state) {
     p: st.powerW,
     s: st.rxSensitivityDbm,
     c: st.cableLossDb,
+    sy: st.symbolType || undefined,
+    ec: st.echelon && st.echelon !== 'none' ? st.echelon : undefined,
   }));
   params.set('st', JSON.stringify(compactStations));
 
@@ -55,6 +58,8 @@ export function parseShareUrl(searchString) {
           powerW: Number.isFinite(s.p) ? s.p : 20,
           rxSensitivityDbm: Number.isFinite(s.s) ? s.s : -118,
           cableLossDb: Number.isFinite(s.c) ? s.c : 1.0,
+          symbolType: s.sy || undefined,
+          echelon: s.ec || 'none',
         }));
 
       const mode = params.get('m') === 'AM' ? 'AM' : 'FM';
@@ -65,6 +70,7 @@ export function parseShareUrl(searchString) {
         timeSlot: params.get('ts') || 'day',
         solarActivity: params.get('sol') || 'medium',
         clutterId: params.get('cl') || 'open',
+        symbolTheme: params.get('sym') === 'hud' ? 'hud' : 'nato',
         stations,
       };
     }

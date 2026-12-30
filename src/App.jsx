@@ -30,8 +30,11 @@ import {
   RotateCcw,
   MoreHorizontal,
   Crosshair,
+  Map as MapIcon,
+  Activity,
 } from 'lucide-react';
 import presets from './data/presets.json';
+import { getDefaultSymbolType } from './utils/milSymbols';
 import {
   haversineDistanceKm,
   calculateBearing,
@@ -71,6 +74,8 @@ function createStationObject({
   radioId,
   antennaId,
   antHeightM,
+  symbolType,
+  echelon = 'none',
   mode = 'FM',
 }) {
   const defaultRadioId =
@@ -101,6 +106,8 @@ function createStationObject({
     rxSensitivityDbm: radio.rxSensitivityDbm,
     cableLossDb: radio.cableLossDb,
     antHeightM: antHeightM ?? radio.defaultAntHeightM,
+    symbolType: symbolType || getDefaultSymbolType(role, radio.id),
+    echelon: echelon || 'none',
   };
 }
 
@@ -118,6 +125,7 @@ function getInitialBootState() {
       timeSlot: shared.timeSlot,
       solarActivity: shared.solarActivity,
       clutterId: shared.clutterId,
+      symbolTheme: shared.symbolTheme || 'nato',
       stations: shared.stations.map((s) =>
         createStationObject({ ...s, mode: shared.mode })
       ),
@@ -130,6 +138,7 @@ function getInitialBootState() {
     timeSlot: 'day',
     solarActivity: 'medium',
     clutterId: 'open',
+    symbolTheme: 'nato',
     stations: [],
   };
 }
@@ -164,16 +173,20 @@ export default function App() {
   const [spaceWeather, setSpaceWeather] = useState(null);
   const [useLiveSpaceWeather, setUseLiveSpaceWeather] = useState(true);
 
-  // Saved Plans, Map Style, Menus & Modals
+  // Saved Plans, Map Style, Military Symbol Theme & Modals
   const [savedPlans, setSavedPlans] = useState(() => loadSavedPlans());
   const [shareCopied, setShareCopied] = useState(false);
   const [baseLayerKey, setBaseLayerKey] = useState('osm_tactical');
+  const [symbolTheme, setSymbolTheme] = useState(boot.symbolTheme || 'nato');
   const [isPreparingPdf, setIsPreparingPdf] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef(null);
 
-  // HUD Panel Collapse States
-  const [isControlOpen, setIsControlOpen] = useState(true);
+  // Adaptive Cross-Device Panel States (Desktop side-by-side vs Mobile single-sheet)
+  const [isControlOpen, setIsControlOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [mobileView, setMobileView] = useState('map'); // 'map' | 'stations' | 'analytics'
   const [isHudStatsCollapsed, setIsHudStatsCollapsed] = useState(false);
   const [isBottomOpen, setIsBottomOpen] = useState(true);
   const [bottomTab, setBottomTab] = useState('chart'); // 'chart' | 'budget' | 'net'
@@ -576,7 +589,15 @@ export default function App() {
   const handleChangeStationRole = (stationId, newRole) => {
     setStations((prev) =>
       prev.map((s) => {
-        if (s.id === stationId) return { ...s, role: newRole };
+        if (s.id === stationId) {
+          const isDefaultOld =
+            !s.symbolType || s.symbolType === getDefaultSymbolType(s.role, s.radioId);
+          return {
+            ...s,
+            role: newRole,
+            symbolType: isDefaultOld ? getDefaultSymbolType(newRole, s.radioId) : s.symbolType,
+          };
+        }
         if (newRole === 'tx' && s.role === 'tx') return { ...s, role: 'rx' };
         if (newRole === 'relay' && s.role === 'relay') return { ...s, role: 'rx' };
         return s;
@@ -635,6 +656,7 @@ export default function App() {
       timeSlot,
       solarActivity,
       clutterId,
+      symbolTheme,
       stations,
     });
     try {
@@ -758,12 +780,20 @@ export default function App() {
         ? 'border-amber-400/50 bg-amber-950/50 text-amber-400'
         : 'border-emerald-400/50 bg-emerald-950/50 text-emerald-400';
 
+  // Helper to start map placement and auto-reveal map on mobile
+  const startAddOnMap = (role) => {
+    setMapAction((curr) =>
+      curr?.type === 'add' && curr.role === role ? null : { type: 'add', role }
+    );
+    setMobileView('map');
+  };
+
   // Build ordered badge labels for station cards
   let rxBadgeCounter = 0;
 
   return (
     <>
-      <div className="no-print relative h-screen w-screen overflow-hidden bg-[#050a07] text-slate-100">
+      <div className="no-print relative h-[100dvh] w-screen overflow-hidden bg-[#050a07] text-slate-100">
         {/* Layer 0: 100% Full-Screen Clean Thailand Map */}
         <TacticalMap
           stations={stations}
@@ -777,6 +807,8 @@ export default function App() {
           mapAction={mapAction}
           baseLayerKey={baseLayerKey}
           onChangeBaseLayer={setBaseLayerKey}
+          symbolTheme={symbolTheme}
+          onChangeSymbolTheme={setSymbolTheme}
           onMapPlaceAction={handleMapPlaceAction}
           onCancelMapAction={() => setMapAction(null)}
           onDragStation={handleDragStation}
@@ -791,18 +823,18 @@ export default function App() {
           className="hud-scanlines pointer-events-none absolute inset-0 z-[500] shadow-[inset_0_0_90px_rgba(0,0,0,0.52)]"
         />
 
-        {/* RESPONSIVE FULL-SCREEN FLOATING HUD GRID */}
-        <div className="pointer-events-none fixed inset-0 z-[1100] flex flex-col gap-2 p-2.5">
+        {/* RESPONSIVE FULL-SCREEN FLOATING HUD GRID (Adaptive for Mobile / Tablet / Desktop) */}
+        <div className="pointer-events-none fixed inset-0 z-[1100] flex flex-col gap-2 p-2 pb-[64px] md:p-2.5 md:pb-2.5">
           {/* Row 1: Ultra-Clean Top Command Header */}
           <header className="pointer-events-none shrink-0">
-            <TacticalHudCard className="pointer-events-auto px-3 py-1.5" bracketSize="h-2.5 w-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {/* Brand + Control Drawer Toggle */}
+            <TacticalHudCard className="pointer-events-auto px-2.5 py-1.5 sm:px-3" bracketSize="h-2.5 w-2.5">
+              <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                {/* Brand + Desktop Control Drawer Toggle */}
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setIsControlOpen((v) => !v)}
-                    className="inline-flex items-center gap-1.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-1 text-xs font-semibold text-emerald-400 transition hover:border-emerald-400 hover:bg-emerald-500/25"
+                    className="hidden items-center gap-1.5 rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-1 text-xs font-semibold text-emerald-400 transition hover:border-emerald-400 hover:bg-emerald-500/25 md:inline-flex"
                     title={isControlOpen ? 'พับเก็บแผงสถานี' : 'เปิดแผงสถานี'}
                   >
                     {isControlOpen ? (
@@ -810,57 +842,51 @@ export default function App() {
                     ) : (
                       <PanelLeftOpen className="h-3.5 w-3.5" />
                     )}
-                    <span className="hidden sm:inline">สถานี ({stations.length})</span>
+                    <span>สถานี ({stations.length})</span>
                   </button>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <div className="flex h-7 w-7 items-center justify-center rounded border border-emerald-400/50 bg-emerald-500/15 text-emerald-400">
                       <Radio className="h-4 w-4" />
                     </div>
-                    <span className="font-mono text-sm font-bold tracking-wider text-slate-100">
+                    <span className="font-mono text-xs font-bold tracking-wider text-slate-100 sm:text-sm">
                       COMMPLAN TH
                     </span>
                   </div>
                 </div>
 
-                {/* Center: 2-Mode Toggle + 1-Click Add Station */}
-                <div className="flex flex-wrap items-center gap-2">
+                {/* Center: 2-Mode Toggle + Desktop 1-Click Add Station */}
+                <div className="flex items-center gap-1.5">
                   <div className="inline-flex rounded border border-emerald-500/30 bg-black/50 p-0.5">
                     <button
                       type="button"
                       onClick={() => handleSwitchMode('FM')}
-                      className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
+                      className={`rounded px-2 py-1 text-[10.5px] font-semibold transition sm:px-2.5 sm:text-[11px] ${
                         mode === 'FM'
                           ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/60'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
-                      FM (VHF/UHF)
+                      FM
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSwitchMode('AM')}
-                      className={`rounded px-2.5 py-1 text-[11px] font-semibold transition ${
+                      className={`rounded px-2 py-1 text-[10.5px] font-semibold transition sm:px-2.5 sm:text-[11px] ${
                         mode === 'AM'
                           ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/60'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
-                      AM (HF/NVIS)
+                      AM
                     </button>
                   </div>
 
-                  {/* Primary 1-click Add Station Button */}
+                  {/* Primary 1-click Add Station Button (Tablet/Desktop) */}
                   <button
                     type="button"
-                    onClick={() =>
-                      setMapAction((curr) =>
-                        curr?.type === 'add' && curr.role === nextQuickAddRole
-                          ? null
-                          : { type: 'add', role: nextQuickAddRole }
-                      )
-                    }
-                    className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-bold transition ${
+                    onClick={() => startAddOnMap(nextQuickAddRole)}
+                    className={`hidden items-center gap-1 rounded border px-2.5 py-1 text-[11px] font-bold transition md:inline-flex ${
                       mapAction?.type === 'add'
                         ? 'border-emerald-300 bg-emerald-400 text-[#050a07] shadow-[0_0_16px_rgba(52,211,153,0.6)]'
                         : 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/35'
@@ -871,23 +897,23 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* Right: Guide + Print PDF + Compact More Menu (CSV / KML / Share / Samples / Clear) */}
-                <div className="flex items-center gap-1.5">
+                {/* Right: Guide + Print PDF + Compact More Menu */}
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setIsGuideOpen(true)}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400"
+                    className="inline-flex h-8 items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 text-[11px] font-medium text-emerald-300 transition hover:border-emerald-400 sm:h-auto sm:py-1"
                     title="คู่มือการใช้งาน"
                   >
                     <BookOpen className="h-3.5 w-3.5" />
-                    <span className="hidden md:inline">คู่มือ</span>
+                    <span className="hidden lg:inline">คู่มือ</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handlePrintPdf}
                     disabled={isPreparingPdf || stations.length === 0}
-                    className="inline-flex items-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-45"
+                    className="inline-flex h-8 items-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/15 px-2 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-45 sm:h-auto sm:px-2.5 sm:py-1"
                     title="พิมพ์รายงาน PDF พร้อมแผนที่และกราฟ"
                   >
                     {isPreparingPdf ? (
@@ -898,12 +924,11 @@ export default function App() {
                     <span className="hidden sm:inline">{isPreparingPdf ? 'เตรียมแผนที่...' : 'พิมพ์ PDF'}</span>
                   </button>
 
-                  {/* Clean Overflow Menu for Secondary Actions */}
                   <div ref={moreMenuRef} className="relative">
                     <button
                       type="button"
                       onClick={() => setIsMoreMenuOpen((v) => !v)}
-                      className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300"
+                      className="inline-flex h-8 items-center gap-1 rounded border border-emerald-500/30 bg-black/45 px-2 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400 hover:text-emerald-300 sm:h-auto sm:py-1"
                       title="ส่งออก / แชร์ / ตัวอย่าง / ล้างแผน"
                     >
                       {shareCopied ? (
@@ -911,7 +936,7 @@ export default function App() {
                       ) : (
                         <MoreHorizontal className="h-3.5 w-3.5 text-emerald-400" />
                       )}
-                      <span className="hidden sm:inline">{shareCopied ? 'คัดลอกลิงก์แล้ว' : 'เพิ่มเติม'}</span>
+                      <span className="hidden lg:inline">{shareCopied ? 'คัดลอกลิงก์แล้ว' : 'เพิ่มเติม'}</span>
                     </button>
 
                     {isMoreMenuOpen && (
@@ -983,12 +1008,19 @@ export default function App() {
             </TacticalHudCard>
           </header>
 
-          {/* Row 2: Main Split Area */}
+          {/* Row 2: Main Adaptive Area (Mobile single-sheet vs Tablet/Desktop side-by-side) */}
           <div className="pointer-events-none flex min-h-0 flex-1 gap-2.5">
-            {/* LEFT FLOATING CONTROL PANEL (Clean, Simple Officer Workflow) */}
-            {isControlOpen && (
-              <aside className="pointer-events-auto flex h-full w-[328px] max-w-[85vw] shrink-0 flex-col">
-                <TacticalHudCard className="flex h-full flex-col overflow-hidden" bracketSize="h-3 w-3">
+            {/* LEFT CONTROL PANEL (Desktop: collapsible sidebar | Mobile: full-width sheet when mobileView==='stations') */}
+            <aside
+              className={`pointer-events-auto h-full flex-col ${
+                mobileView === 'stations'
+                  ? 'flex w-full md:w-[328px]'
+                  : isControlOpen
+                    ? 'hidden md:flex md:w-[328px]'
+                    : 'hidden'
+              } shrink-0`}
+            >
+              <TacticalHudCard className="flex h-full flex-col overflow-hidden" bracketSize="h-3 w-3">
                   {/* Drawer Header */}
                   <div className="flex shrink-0 items-center justify-between border-b border-emerald-500/25 bg-black/35 px-3 py-2">
                     <div className="flex items-center gap-1.5">
@@ -1011,7 +1043,10 @@ export default function App() {
                       )}
                       <button
                         type="button"
-                        onClick={() => setIsControlOpen(false)}
+                        onClick={() => {
+                          setIsControlOpen(false);
+                          setMobileView('map');
+                        }}
                         className="rounded border border-emerald-500/25 bg-black/40 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-emerald-400"
                         title="พับเก็บแผงควบคุม"
                       >
@@ -1030,14 +1065,8 @@ export default function App() {
                       <div className={`grid gap-1.5 ${mode === 'FM' ? 'grid-cols-3' : 'grid-cols-2'}`}>
                         <button
                           type="button"
-                          onClick={() =>
-                            setMapAction((curr) =>
-                              curr?.type === 'add' && curr.role === 'tx'
-                                ? null
-                                : { type: 'add', role: 'tx' }
-                            )
-                          }
-                          className={`flex flex-col items-center rounded border py-1.5 text-[10.5px] font-bold transition ${
+                          onClick={() => startAddOnMap('tx')}
+                          className={`flex min-h-[44px] flex-col items-center justify-center rounded border py-1.5 text-[10.5px] font-bold transition ${
                             mapAction?.type === 'add' && mapAction.role === 'tx'
                               ? 'border-emerald-300 bg-emerald-400 text-[#050a07]'
                               : 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/30'
@@ -1048,14 +1077,8 @@ export default function App() {
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
-                            setMapAction((curr) =>
-                              curr?.type === 'add' && curr.role === 'rx'
-                                ? null
-                                : { type: 'add', role: 'rx' }
-                            )
-                          }
-                          className={`flex flex-col items-center rounded border py-1.5 text-[10.5px] font-bold transition ${
+                          onClick={() => startAddOnMap('rx')}
+                          className={`flex min-h-[44px] flex-col items-center justify-center rounded border py-1.5 text-[10.5px] font-bold transition ${
                             mapAction?.type === 'add' && mapAction.role === 'rx'
                               ? 'border-amber-300 bg-amber-400 text-[#050a07]'
                               : 'border-amber-400/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/30'
@@ -1067,14 +1090,8 @@ export default function App() {
                         {mode === 'FM' && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setMapAction((curr) =>
-                                curr?.type === 'add' && curr.role === 'relay'
-                                  ? null
-                                  : { type: 'add', role: 'relay' }
-                              )
-                            }
-                            className={`flex flex-col items-center rounded border py-1.5 text-[10.5px] font-bold transition ${
+                            onClick={() => startAddOnMap('relay')}
+                            className={`flex min-h-[44px] flex-col items-center justify-center rounded border py-1.5 text-[10.5px] font-bold transition ${
                               mapAction?.type === 'add' && mapAction.role === 'relay'
                                 ? 'border-cyan-300 bg-cyan-400 text-[#050a07]'
                                 : 'border-cyan-400/50 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/30'
@@ -1137,6 +1154,7 @@ export default function App() {
                               key={st.id}
                               station={st}
                               badgeLabel={badge}
+                              symbolTheme={symbolTheme}
                               isExpanded={expandedStationId === st.id}
                               isSelectedLink={st.role === 'rx' && st.id === activeRxId}
                               linkStatus={
@@ -1164,13 +1182,14 @@ export default function App() {
                               isPickActive={
                                 mapAction?.type === 'move' && mapAction.stationId === st.id
                               }
-                              onTogglePick={() =>
+                              onTogglePick={() => {
                                 setMapAction((curr) =>
                                   curr?.type === 'move' && curr.stationId === st.id
                                     ? null
                                     : { type: 'move', stationId: st.id }
-                                )
-                              }
+                                );
+                                setMobileView('map');
+                              }}
                               groundElevM={groundElev}
                             />
                           );
@@ -1379,10 +1398,13 @@ export default function App() {
                   </div>
                 </TacticalHudCard>
               </aside>
-            )}
 
-            {/* RIGHT COLUMN: Clean Empty Map OR Active Link HUD Stats + Bottom Analytics Dock */}
-            <div className="pointer-events-none flex min-w-0 flex-1 flex-col justify-between gap-2">
+            {/* RIGHT COLUMN (Hidden on mobile when stations sheet is open so sheets never overlap) */}
+            <div
+              className={`pointer-events-none min-w-0 flex-1 flex-col justify-between gap-2 ${
+                mobileView === 'stations' ? 'hidden md:flex' : 'flex'
+              }`}
+            >
               {/* Show HUD Stats ONLY when a Tx -> Rx link exists! */}
               {activeLink ? (
                 <div className="pointer-events-auto shrink-0">
@@ -1403,18 +1425,18 @@ export default function App() {
                 <div />
               )}
 
-              {/* Open Map Center — clean welcome pill ONLY when 0 stations & panel collapsed */}
-              <div className="pointer-events-none flex flex-1 items-end justify-center pb-4">
+              {/* Open Map Center — clean welcome pill ONLY when 0 stations */}
+              <div className="pointer-events-none flex flex-1 items-end justify-center pb-2 md:pb-4">
                 {stations.length === 0 && !mapAction && (
-                  <TacticalHudCard className="pointer-events-auto px-4 py-2.5 text-center" bracketSize="h-2.5 w-2.5">
-                    <div className="flex flex-wrap items-center justify-center gap-3">
+                  <TacticalHudCard className="pointer-events-auto px-3.5 py-2.5 text-center" bracketSize="h-2.5 w-2.5">
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
                       <span className="text-xs text-slate-200">
-                        เริ่มต้นง่าย ๆ: ปักหมุดสถานีแม่ข่ายและลูกข่ายของคุณเองบนแผนที่ประเทศไทย
+                        แผนที่โล่งพร้อมใช้งาน — ปักหมุดสถานีวิทยุของคุณเองได้เลย
                       </span>
                       <button
                         type="button"
-                        onClick={() => setMapAction({ type: 'add', role: 'tx' })}
-                        className="inline-flex items-center gap-1 rounded border border-emerald-400 bg-emerald-500/25 px-3 py-1 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/40"
+                        onClick={() => startAddOnMap('tx')}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded border border-emerald-400 bg-emerald-500/25 px-3 py-1 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/40"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         ปักหมุดแม่ข่าย (Tx)
@@ -1424,11 +1446,13 @@ export default function App() {
                 )}
               </div>
 
-              {/* Bottom Floating Analytics Dock — ONLY appears once a link exists! */}
+              {/* Bottom Floating Analytics Dock (Desktop: collapsible dock | Mobile: only visible when mobileView==='analytics') */}
               {activeLink && (
                 <section
                   aria-label="กราฟวิเคราะห์การแพร่กระจายคลื่นและโครงข่าย"
-                  className="pointer-events-auto shrink-0"
+                  className={`pointer-events-auto shrink-0 ${
+                    mobileView === 'analytics' ? 'block' : 'hidden md:block'
+                  }`}
                 >
                   <TacticalHudCard className="overflow-hidden" bracketSize="h-3 w-3">
                     {/* Dock Header */}
@@ -1714,6 +1738,81 @@ export default function App() {
           </div>
         </div>
 
+        {/* MOBILE BOTTOM NAVIGATION BAR (< 768px — Thumb-Friendly 4-Tab Field Bar) */}
+        <nav
+          aria-label="แถบนำทางมือถือ"
+          className="safe-bottom pointer-events-auto fixed right-0 bottom-0 left-0 z-[1140] border-t border-emerald-500/35 bg-[#08100b]/95 backdrop-blur-md md:hidden"
+        >
+          <div className="grid grid-cols-4 gap-1 px-2 py-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileView('map')}
+              className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg text-[10.5px] font-semibold transition ${
+                mobileView === 'map'
+                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
+                  : 'text-slate-400'
+              }`}
+            >
+              <MapIcon className="mb-0.5 h-4 w-4" />
+              แผนที่
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileView((v) => (v === 'stations' ? 'map' : 'stations'))}
+              className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg text-[10.5px] font-semibold transition ${
+                mobileView === 'stations'
+                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
+                  : 'text-slate-400'
+              }`}
+            >
+              <SlidersHorizontal className="mb-0.5 h-4 w-4" />
+              สถานี ({stations.length})
+            </button>
+
+            <button
+              type="button"
+              disabled={!activeLink}
+              onClick={() => {
+                setIsBottomOpen(true);
+                setMobileView((v) => (v === 'analytics' ? 'map' : 'analytics'));
+              }}
+              className={`relative flex min-h-[44px] flex-col items-center justify-center rounded-lg text-[10.5px] font-semibold transition disabled:opacity-35 ${
+                mobileView === 'analytics'
+                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
+                  : 'text-slate-400'
+              }`}
+            >
+              <Activity className="mb-0.5 h-4 w-4" />
+              กราฟ/ผล
+              {activeStatusObj && (
+                <span
+                  className={`absolute top-1.5 right-3 h-2 w-2 rounded-full ${
+                    activeStatusObj.statusCode === 'blocked'
+                      ? 'bg-red-500'
+                      : activeStatusObj.statusCode === 'weak'
+                        ? 'bg-amber-400'
+                        : 'bg-emerald-400'
+                  }`}
+                />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => startAddOnMap(nextQuickAddRole)}
+              className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg text-[10.5px] font-bold transition ${
+                mapAction?.type === 'add'
+                  ? 'bg-emerald-400 text-[#050a07]'
+                  : 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/45'
+              }`}
+            >
+              <Plus className="mb-0.5 h-4 w-4" />
+              {!txStation ? 'ปัก Tx' : 'เพิ่ม Rx'}
+            </button>
+          </div>
+        </nav>
+
         {/* Built-in Tactical User Guide Modal */}
         <UserGuideModal
           isOpen={isGuideOpen}
@@ -1722,7 +1821,7 @@ export default function App() {
         />
       </div>
 
-      {/* Print-Friendly A4 PDF Report with Multi-Station Tactical Route Map + Vector Charts */}
+      {/* Print-Friendly A4 PDF Report with Multi-Station MIL-STD-2525D Route Map + Vector Charts */}
       <PrintReport
         mode={mode}
         freqMHz={freqMHz}
@@ -1736,6 +1835,7 @@ export default function App() {
         activeLink={activeLink}
         clutterProfile={clutterProfile}
         printTileStyle={printTileStyle}
+        symbolTheme={symbolTheme}
       />
     </>
   );

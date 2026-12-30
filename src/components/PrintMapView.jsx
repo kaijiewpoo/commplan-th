@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { EARTH_RADIUS_KM, haversineDistanceKm, calculateBearing } from '../utils/geo';
+import { buildMilSymbolInnerSvg, getDefaultSymbolType } from '../utils/milSymbols';
 
 const TILE_SIZE = 256;
 export const PRINT_MAP_W = 680;
@@ -196,6 +197,7 @@ export default function PrintMapView({
   activeLink,
   mode,
   tileStyle = 'osm',
+  symbolTheme = 'nato',
 }) {
   const layout = useMemo(
     () =>
@@ -444,63 +446,55 @@ export default function PrintMapView({
             );
           })}
 
-          {/* All Station Markers */}
+          {/* All Station MIL-STD-2525D Military Radio Symbols */}
           {stations.map((st) => {
             const pt = layout.project(st.lat, st.lon);
             if (st.role === 'rx') rxIdx += 1;
             const code =
               st.role === 'tx'
-                ? 'Tx'
+                ? 'TX'
                 : st.role === 'relay'
                   ? 'RLY'
                   : stations.filter((x) => x.role === 'rx').length === 1
-                    ? 'Rx'
+                    ? 'RX'
                     : `R${rxIdx}`;
 
-            const fill =
-              st.role === 'tx' ? '#064e3b' : st.role === 'relay' ? '#0e7490' : '#b45309';
-            const border =
-              st.role === 'tx' ? '#059669' : st.role === 'relay' ? '#0891b2' : '#d97706';
+            const symType = st.symbolType || getDefaultSymbolType(st.role, st.radioId);
+            const innerSvg = buildMilSymbolInnerSvg({
+              symbolType: symType,
+              echelon: st.echelon || 'none',
+              role: st.role,
+              theme: symbolTheme,
+              badgeText: code,
+              forPrint: true,
+            });
+            const labelBorder =
+              symbolTheme === 'nato'
+                ? '#0369a1'
+                : st.role === 'tx'
+                  ? '#059669'
+                  : st.role === 'relay'
+                    ? '#0891b2'
+                    : '#d97706';
 
             return (
               <g key={st.id} transform={`translate(${pt.x}, ${pt.y})`}>
-                {st.role === 'relay' ? (
-                  <rect
-                    x="-9.5"
-                    y="-9.5"
-                    width="19"
-                    height="19"
-                    rx="3"
-                    transform="rotate(45)"
-                    fill={fill}
-                    stroke="#ffffff"
-                    strokeWidth="2"
-                  />
-                ) : (
-                  <circle r="10.5" fill={fill} stroke="#ffffff" strokeWidth="2" />
-                )}
-                <text
-                  x="0"
-                  y="3"
-                  textAnchor="middle"
-                  fill="#ffffff"
-                  fontSize="8.5"
-                  fontWeight="700"
-                  fontFamily="JetBrains Mono, monospace"
-                >
-                  {code}
-                </text>
+                {/* Embedded 44x38 military symbol centered at exact lat/lon */}
+                <g
+                  transform="translate(-22, -19) scale(0.68)"
+                  dangerouslySetInnerHTML={{ __html: innerSvg }}
+                />
                 <rect
-                  x="13"
+                  x="22"
                   y="-9"
                   width={Math.min(145, Math.max(48, st.name.length * 6 + 12))}
                   height="17"
                   rx="3"
-                  fill="rgba(255,255,255,0.92)"
-                  stroke={border}
+                  fill="rgba(255,255,255,0.93)"
+                  stroke={labelBorder}
                   strokeWidth="0.9"
                 />
-                <text x="18" y="2.5" fill="#0f172a" fontSize="9" fontWeight="700">
+                <text x="27" y="2.5" fill="#0f172a" fontSize="9" fontWeight="700">
                   {st.name.slice(0, 20)}
                 </text>
               </g>

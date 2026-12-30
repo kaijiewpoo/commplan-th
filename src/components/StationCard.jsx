@@ -9,12 +9,16 @@ import {
   ChevronRight,
   Trash2,
   Sliders,
+  Shield,
 } from 'lucide-react';
 import { latLonToMgrs, mgrsToLatLon, isInThailand } from '../utils/geo';
+import { MIL_SYMBOL_TYPES, MIL_ECHELONS, getDefaultSymbolType } from '../utils/milSymbols';
+import MilSymbolIcon from './MilSymbolIcon';
 
 export default function StationCard({
   station,
   badgeLabel,
+  symbolTheme = 'nato',
   isExpanded,
   isSelectedLink,
   linkStatus, // optional { status, statusCode, distanceKm } for rx rows
@@ -32,6 +36,8 @@ export default function StationCard({
 }) {
   const isTx = station.role === 'tx';
   const isRelay = station.role === 'relay';
+  const activeSymbolType = station.symbolType || getDefaultSymbolType(station.role, station.radioId);
+  const activeEchelon = station.echelon || 'none';
 
   const [mgrsInput, setMgrsInput] = useState(() => latLonToMgrs(station.lat, station.lon));
   const [mgrsError, setMgrsError] = useState(false);
@@ -118,11 +124,14 @@ export default function StationCard({
           ) : (
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
           )}
-          <span
-            className={`font-mono shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wider ${accentBadge}`}
-          >
-            {badgeLabel}
-          </span>
+          <MilSymbolIcon
+            symbolType={activeSymbolType}
+            echelon={activeEchelon}
+            role={station.role}
+            theme={symbolTheme}
+            badgeText={badgeLabel}
+            className="h-8 w-10"
+          />
           <div className="min-w-0">
             <div className="truncate text-xs font-semibold text-slate-100">{station.name}</div>
             <div className="font-mono truncate text-[9.5px] tracking-wider text-slate-400">
@@ -199,8 +208,43 @@ export default function StationCard({
               type="text"
               value={station.name}
               onChange={(e) => onChange({ ...station, name: e.target.value })}
-              className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2.5 py-1 text-xs text-slate-100 outline-none focus:border-emerald-400"
+              className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-emerald-400 sm:py-1"
             />
+          </div>
+
+          {/* Military Symbol & Unit Echelon Picker (MIL-STD-2525D) */}
+          <div className="grid grid-cols-5 gap-1.5">
+            <div className="col-span-3">
+              <label className="mb-0.5 flex items-center gap-1 text-[10px] text-emerald-400/80">
+                <Shield className="h-3 w-3" />
+                สัญลักษณ์ทหาร (APP-6D)
+              </label>
+              <select
+                value={activeSymbolType}
+                onChange={(e) => onChange({ ...station, symbolType: e.target.value })}
+                className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400 sm:py-1"
+              >
+                {MIL_SYMBOL_TYPES.map((sym) => (
+                  <option key={sym.id} value={sym.id}>
+                    {sym.shortLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-span-2">
+              <label className="mb-0.5 block text-[10px] text-emerald-400/80">ระดับหน่วย</label>
+              <select
+                value={activeEchelon}
+                onChange={(e) => onChange({ ...station, echelon: e.target.value })}
+                className="w-full rounded border border-emerald-500/25 bg-[#060c08] px-1.5 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400 sm:py-1"
+              >
+                {MIL_ECHELONS.map((ech) => (
+                  <option key={ech.id} value={ech.id}>
+                    {ech.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {/* MGRS Real-time */}

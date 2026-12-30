@@ -1,4 +1,6 @@
 import PrintMapView from './PrintMapView';
+import MilSymbolIcon from './MilSymbolIcon';
+import { getDefaultSymbolType } from '../utils/milSymbols';
 
 function PrintFmSvgChart({ fmResult, title }) {
   const profile = fmResult?.profile || [];
@@ -153,6 +155,7 @@ export default function PrintReport({
   activeLink,
   clutterProfile,
   printTileStyle = 'osm',
+  symbolTheme = 'nato',
 }) {
   const nowStr = new Date().toLocaleString('th-TH', {
     dateStyle: 'long',
@@ -207,6 +210,7 @@ export default function PrintReport({
           activeLink={activeLink}
           mode={mode}
           tileStyle={printTileStyle}
+          symbolTheme={symbolTheme}
         />
       </div>
 
@@ -229,10 +233,21 @@ export default function PrintReport({
             {stations.map((st) => {
               const r = radios.find((x) => x.id === st.radioId);
               const a = antennas.find((x) => x.id === st.antennaId);
+              const symType = st.symbolType || getDefaultSymbolType(st.role, st.radioId);
               return (
                 <tr key={st.id}>
                   <td className="border border-slate-300 px-2 py-1 font-semibold">
-                    {roleThai[st.role] || st.role}
+                    <div className="flex items-center gap-1.5">
+                      <MilSymbolIcon
+                        symbolType={symType}
+                        echelon={st.echelon || 'none'}
+                        role={st.role}
+                        theme={symbolTheme}
+                        forPrint={true}
+                        className="h-6 w-7"
+                      />
+                      <span>{roleThai[st.role] || st.role}</span>
+                    </div>
                   </td>
                   <td className="border border-slate-300 px-2 py-1">{st.name}</td>
                   <td className="font-mono border border-slate-300 px-2 py-1">

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { Layers, Maximize2, Plus, Minus, Crosshair, AlertTriangle } from 'lucide-react';
+import { Layers, Maximize2, Plus, Minus, Crosshair, AlertTriangle, Shield } from 'lucide-react';
 import { EARTH_RADIUS_KM, latLonToMgrs, haversineDistanceKm, calculateBearing } from '../utils/geo';
+import { buildLeafletMilMarkerHtml, getDefaultSymbolType } from '../utils/milSymbols';
 import PlaceSearchBox from './PlaceSearchBox';
 
 const TILE_LAYERS = {
@@ -25,76 +26,20 @@ const TILE_LAYERS = {
   },
 };
 
-function createStationMarkerIcon(role, labelText, isSelected) {
-  if (role === 'tx') {
-    return L.divIcon({
-      className: 'custom-tactical-marker-tx',
-      iconSize: [56, 56],
-      iconAnchor: [28, 28],
-      html: `
-        <div style="position:relative;width:56px;height:56px;display:flex;align-items:center;justify-content:center;">
-          <span class="tx-pulse-ring-1" style="
-            position:absolute;width:32px;height:32px;border-radius:9999px;
-            border:2px solid #34d399;background:rgba(16,185,129,0.22);
-          "></span>
-          <span class="tx-pulse-ring-2" style="
-            position:absolute;width:32px;height:32px;border-radius:9999px;
-            border:1.5px solid #6ee7b7;background:rgba(52,211,153,0.12);
-          "></span>
-          <div style="
-            position:relative;width:32px;height:32px;border-radius:9999px;
-            background:rgba(10,18,13,0.92);border:2.5px solid #34d399;
-            display:flex;align-items:center;justify-content:center;
-            color:#34d399;font-family:'JetBrains Mono',monospace;
-            font-size:11px;font-weight:700;letter-spacing:0.05em;
-            box-shadow:0 0 18px rgba(52,211,153,0.75);
-          ">${labelText}</div>
-        </div>
-      `,
-    });
-  }
-
-  if (role === 'relay') {
-    return L.divIcon({
-      className: 'custom-tactical-marker-relay',
-      iconSize: [44, 44],
-      iconAnchor: [22, 22],
-      html: `
-        <div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;">
-          <div style="
-            width:30px;height:30px;border-radius:6px;transform:rotate(45deg);
-            background:rgba(8,24,32,0.94);border:2.5px solid #22d3ee;
-            display:flex;align-items:center;justify-content:center;
-            box-shadow:0 0 16px rgba(34,211,238,0.7);
-          ">
-            <span style="transform:rotate(-45deg);color:#67e8f9;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;">${labelText}</span>
-          </div>
-        </div>
-      `,
-    });
-  }
-
+function createStationMarkerIcon(station, badgeText, isSelected, symbolTheme) {
+  const symbolType = station.symbolType || getDefaultSymbolType(station.role, station.radioId);
   return L.divIcon({
-    className: 'custom-tactical-marker-rx',
-    iconSize: [44, 44],
-    iconAnchor: [22, 22],
-    html: `
-      <div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;">
-        ${
-          isSelected
-            ? `<span style="position:absolute;width:38px;height:38px;border-radius:9999px;border:2px dashed #fde68a;background:rgba(251,191,36,0.18);"></span>`
-            : ''
-        }
-        <div style="
-          position:relative;width:30px;height:30px;border-radius:9999px;
-          background:rgba(10,18,13,0.92);border:2.5px solid ${isSelected ? '#fde047' : '#fbbf24'};
-          display:flex;align-items:center;justify-content:center;
-          color:${isSelected ? '#fef08a' : '#fbbf24'};font-family:'JetBrains Mono',monospace;
-          font-size:10px;font-weight:700;letter-spacing:0.03em;
-          box-shadow:0 0 ${isSelected ? '18px rgba(253,224,71,0.8)' : '12px rgba(251,191,36,0.5)'};
-        ">${labelText}</div>
-      </div>
-    `,
+    className: `custom-mil-marker-${station.role}`,
+    iconSize: [64, 56],
+    iconAnchor: [32, 28],
+    html: buildLeafletMilMarkerHtml({
+      symbolType,
+      echelon: station.echelon || 'none',
+      role: station.role,
+      theme: symbolTheme,
+      badgeText,
+      isSelected,
+    }),
   });
 }
 
@@ -153,9 +98,11 @@ export default function TacticalMap({
   activeLink,
   mode,
   landmarks,
-  mapAction, // null | { type: 'add', role: 'tx'|'rx'|'relay' } | { type: 'move', stationId: string }
+  mapAction,
   baseLayerKey,
   onChangeBaseLayer,
+  symbolTheme,
+  onChangeSymbolTheme,
   onMapPlaceAction,
   onCancelMapAction,
   onDragStation,
@@ -303,9 +250,9 @@ export default function TacticalMap({
     // Create or update markers
     for (const st of stations) {
       const labelText =
-        st.role === 'tx' ? 'Tx' : st.role === 'relay' ? 'RLY' : rxLabels.get(st.id) || 'Rx';
+        st.role === 'tx' ? 'TX' : st.role === 'relay' ? 'RLY' : rxLabels.get(st.id) || 'RX';
       const isSelected = st.id === activeRxId;
-      const icon = createStationMarkerIcon(st.role, labelText, isSelected);
+      const icon = createStationMarkerIcon(st, labelText, isSelected, symbolTheme);
 
       let marker = markers.get(st.id);
       if (!marker) {
@@ -350,7 +297,7 @@ export default function TacticalMap({
         </div>
       `);
     }
-  }, [stations, activeRxId]);
+  }, [stations, activeRxId, symbolTheme]);
 
   // Sync RF link polylines, obstructions, and AM Skip Zone
   useEffect(() => {
@@ -595,8 +542,8 @@ export default function TacticalMap({
         </div>
       )}
 
-      {/* Floating Right Map Controls */}
-      <div className="pointer-events-auto fixed top-1/2 right-3 z-[1115] flex -translate-y-1/2 flex-col items-end gap-2 lg:top-[152px] lg:translate-y-0">
+      {/* Floating Right Map Controls (Touch-friendly across Mobile / Tablet / Desktop) */}
+      <div className="pointer-events-auto fixed top-[128px] right-2.5 z-[1115] flex flex-col items-end gap-2 md:top-[152px] md:right-3">
         <PlaceSearchBox
           landmarks={landmarks}
           mode={mode}
@@ -608,14 +555,14 @@ export default function TacticalMap({
         <div className="flex flex-col gap-1 rounded-lg border border-emerald-500/25 bg-[#0a120d]/80 p-1 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-md">
           <div className="flex items-center gap-1 px-1.5 pt-0.5 text-[10px] font-semibold tracking-wider text-emerald-400/80 uppercase">
             <Layers className="h-3 w-3" />
-            แผนที่
+            <span className="hidden sm:inline">แผนที่</span>
           </div>
           {Object.entries(TILE_LAYERS).map(([key, conf]) => (
             <button
               key={key}
               type="button"
               onClick={() => onChangeBaseLayer(key)}
-              className={`rounded px-2 py-1 text-right text-[11px] font-medium transition ${
+              className={`rounded px-2 py-1.5 text-right text-[11px] font-medium transition sm:py-1 ${
                 baseLayerKey === key
                   ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
                   : 'border border-transparent text-slate-300 hover:bg-emerald-950/50 hover:text-emerald-200'
@@ -626,12 +573,46 @@ export default function TacticalMap({
           ))}
         </div>
 
-        {/* Zoom & Fit Controls */}
+        {/* Military Symbol Color Theme Toggle (NATO Friendly Blue vs HUD Green) */}
+        <div className="flex flex-col gap-1 rounded-lg border border-emerald-500/25 bg-[#0a120d]/80 p-1 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-md">
+          <div className="flex items-center gap-1 px-1.5 pt-0.5 text-[9.5px] font-semibold tracking-wider text-emerald-400/80 uppercase">
+            <Shield className="h-3 w-3" />
+            <span className="hidden sm:inline">สัญลักษณ์</span>
+          </div>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => onChangeSymbolTheme('nato')}
+              className={`rounded px-2 py-1 text-[10.5px] font-semibold transition ${
+                symbolTheme === 'nato'
+                  ? 'border border-sky-400/70 bg-sky-500/25 text-sky-200'
+                  : 'border border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+              title="สีมาตรฐาน NATO APP-6D ฝ่ายเรา (ฟ้า)"
+            >
+              NATO
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeSymbolTheme('hud')}
+              className={`rounded px-2 py-1 text-[10.5px] font-semibold transition ${
+                symbolTheme === 'hud'
+                  ? 'border border-emerald-400/70 bg-emerald-500/25 text-emerald-200'
+                  : 'border border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+              title="สี Tactical HUD (เขียว/ฟ้า/เหลือง)"
+            >
+              HUD
+            </button>
+          </div>
+        </div>
+
+        {/* Zoom & Fit Controls (40px touch targets on mobile) */}
         <div className="flex flex-col overflow-hidden rounded-lg border border-emerald-500/25 bg-[#0a120d]/80 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-md">
           <button
             type="button"
             onClick={() => mapRef.current?.zoomIn()}
-            className="flex h-8 w-8 items-center justify-center border-b border-emerald-500/20 text-slate-200 transition hover:bg-emerald-500/20 hover:text-emerald-300"
+            className="flex h-10 w-10 items-center justify-center border-b border-emerald-500/20 text-slate-200 transition hover:bg-emerald-500/20 hover:text-emerald-300 sm:h-8 sm:w-8"
             title="ซูมเข้า"
           >
             <Plus className="h-4 w-4" />
@@ -639,7 +620,7 @@ export default function TacticalMap({
           <button
             type="button"
             onClick={() => mapRef.current?.zoomOut()}
-            className="flex h-8 w-8 items-center justify-center border-b border-emerald-500/20 text-slate-200 transition hover:bg-emerald-500/20 hover:text-emerald-300"
+            className="flex h-10 w-10 items-center justify-center border-b border-emerald-500/20 text-slate-200 transition hover:bg-emerald-500/20 hover:text-emerald-300 sm:h-8 sm:w-8"
             title="ซูมออก"
           >
             <Minus className="h-4 w-4" />
@@ -647,7 +628,7 @@ export default function TacticalMap({
           <button
             type="button"
             onClick={handleFitBounds}
-            className="flex h-8 w-8 items-center justify-center text-emerald-400 transition hover:bg-emerald-500/20 hover:text-emerald-200"
+            className="flex h-10 w-10 items-center justify-center text-emerald-400 transition hover:bg-emerald-500/20 hover:text-emerald-200 sm:h-8 sm:w-8"
             title="จัดกึ่งกลางทุกสถานี"
           >
             <Maximize2 className="h-3.5 w-3.5" />

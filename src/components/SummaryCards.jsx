@@ -104,98 +104,99 @@ export default function SummaryCards({
   }
 
   return (
-    <TacticalHudCard className="p-2" bracketSize="h-2.5 w-2.5">
-      <div className="flex items-stretch gap-2">
-        <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+    <TacticalHudCard className="p-1.5 sm:p-2" bracketSize="h-2.5 w-2.5">
+      <div className="flex items-stretch gap-1.5 sm:gap-2">
+        {/* Single-row horizontal scroll on Mobile/Tablet; 5-col grid on Desktop -> NEVER blocks map vertically! */}
+        <div className="flex flex-1 gap-1.5 overflow-x-auto pb-0.5 lg:grid lg:grid-cols-5 lg:gap-2 lg:overflow-visible lg:pb-0">
           {/* Distance */}
-          <div className="rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5">
+          <div className="min-w-[120px] shrink-0 rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5 lg:min-w-0">
             <div className="flex items-center justify-between text-[10px] font-medium text-emerald-400/80">
-              <span>ระยะทาง (DIST)</span>
+              <span>ระยะทาง</span>
               <Ruler className="h-3 w-3 text-emerald-400" />
             </div>
             <div className="mt-0.5 flex items-baseline gap-1">
-              <span className="font-mono text-lg font-bold tracking-wider text-slate-100">
+              <span className="font-mono text-base font-bold tracking-wider text-slate-100 sm:text-lg">
                 {displayDistKm.toFixed(2)}
               </span>
               <span className="font-mono text-[10px] tracking-wider text-emerald-400/80">km</span>
             </div>
-            <div className="font-mono truncate text-[10px] tracking-wider text-slate-400">
+            <div className="font-mono truncate text-[9.5px] tracking-wider text-slate-400">
               {isRelayMode
                 ? `L1 ${relaySummary.leg1DistKm.toFixed(1)} + L2 ${relaySummary.leg2DistKm.toFixed(1)} km`
-                : `${(distanceKm * 0.539957).toFixed(1)} NM • ${Math.round(distanceKm * 1000).toLocaleString('en-US')} m`}
+                : `${(distanceKm * 0.539957).toFixed(1)} NM`}
             </div>
           </div>
 
           {/* Bearing */}
-          <div className="rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5">
+          <div className="min-w-[124px] shrink-0 rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5 lg:min-w-0">
             <div className="flex items-center justify-between text-[10px] font-medium text-emerald-400/80">
-              <span>มุมทิศ (AZIMUTH)</span>
+              <span>มุมทิศ</span>
               <Compass className="h-3 w-3 text-emerald-400" />
             </div>
             <div className="mt-0.5 flex items-baseline gap-1.5">
-              <span className="font-mono text-lg font-bold tracking-wider text-slate-100">
+              <span className="font-mono text-base font-bold tracking-wider text-slate-100 sm:text-lg">
                 {bearing.azimuth.toFixed(1)}°
               </span>
-              <span className="font-mono rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 text-[10px] font-bold tracking-wider text-emerald-400">
+              <span className="font-mono rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.5 text-[9.5px] font-bold tracking-wider text-emerald-400">
                 {bearing.cardinalEn}
               </span>
             </div>
-            <div className="font-mono truncate text-[10px] tracking-wider text-slate-400">
+            <div className="font-mono truncate text-[9.5px] tracking-wider text-slate-400">
               BACK {bearing.backAzimuth.toFixed(1)}° • {bearing.cardinalThai}
             </div>
           </div>
 
           {/* Frequency */}
-          <div className="rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5">
+          <div className="min-w-[124px] shrink-0 rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5 lg:min-w-0">
             <div className="flex items-center justify-between text-[10px] font-medium text-emerald-400/80">
-              <span>ความถี่ (FREQ)</span>
+              <span>ความถี่</span>
               <Radio className="h-3 w-3 text-emerald-400" />
             </div>
             <div className="mt-0.5 flex items-baseline gap-1">
-              <span className="font-mono text-lg font-bold tracking-wider text-emerald-400">
+              <span className="font-mono text-base font-bold tracking-wider text-emerald-400 sm:text-lg">
                 {freqMHz.toFixed(freqMHz < 30 ? 3 : 2)}
               </span>
               <span className="font-mono text-[10px] tracking-wider text-slate-400">MHz</span>
             </div>
-            <div className="font-mono truncate text-[10px] tracking-wider text-slate-400">
+            <div className="font-mono truncate text-[9.5px] tracking-wider text-slate-400">
               {bandLabel}
             </div>
           </div>
 
           {/* Path Loss */}
-          <div className="rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5">
+          <div className="min-w-[132px] shrink-0 rounded border border-emerald-500/20 bg-black/30 px-2.5 py-1.5 lg:min-w-0">
             <div className="flex items-center justify-between text-[10px] font-medium text-emerald-400/80">
-              <span>สูญเสีย (PATH LOSS)</span>
+              <span>Path Loss</span>
               <Activity className="h-3 w-3 text-emerald-400" />
             </div>
             <div className="mt-0.5 flex items-baseline gap-1">
-              <span className="font-mono text-lg font-bold tracking-wider text-slate-100">
+              <span className="font-mono text-base font-bold tracking-wider text-slate-100 sm:text-lg">
                 {pathLossVal}
               </span>
             </div>
-            <div className="font-mono truncate text-[10px] tracking-wider text-slate-400">
+            <div className="font-mono truncate text-[9.5px] tracking-wider text-slate-400">
               {pathLossSub}
             </div>
           </div>
 
           {/* Link Status */}
           <div
-            className={`col-span-2 rounded border px-2.5 py-1.5 sm:col-span-2 lg:col-span-1 ${st.border}`}
+            className={`min-w-[148px] shrink-0 rounded border px-2.5 py-1.5 lg:min-w-0 ${st.border}`}
           >
             <div className="flex items-center justify-between text-[10px] font-medium text-slate-200/80">
-              <span>สถานะลิงก์ (LINK)</span>
+              <span>สถานะลิงก์</span>
               <StatusIcon className={`h-3.5 w-3.5 ${st.text}`} />
             </div>
             <div className="mt-0.5 flex items-center gap-1.5">
               <span className={`h-2 w-2 shrink-0 rounded-full ${st.dot}`} />
-              <span className={`truncate text-sm font-bold tracking-wide ${st.text}`}>
+              <span className={`truncate text-xs font-bold tracking-wide sm:text-sm ${st.text}`}>
                 {statusText}
               </span>
             </div>
-            <div className="font-mono truncate text-[10px] tracking-wider text-slate-300/85">
+            <div className="font-mono truncate text-[9.5px] tracking-wider text-slate-300/85">
               {mode === 'FM'
                 ? isRelayMode
-                  ? `RELAY: L1 ${relaySummary.leg1?.status || '-'} • L2 ${relaySummary.leg2?.status || '-'}`
+                  ? `L1 ${relaySummary.leg1?.status || '-'} • L2 ${relaySummary.leg2?.status || '-'}`
                   : fmResult
                     ? `MGN ${fmResult.fadeMarginDb >= 0 ? '+' : ''}${fmResult.fadeMarginDb.toFixed(1)} dB • F1 ${Math.max(-99, Math.min(999, fmResult.worstFresnelPct)).toFixed(0)}%`
                     : 'READY'

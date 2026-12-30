@@ -11,12 +11,14 @@ export default function PlaceSearchBox({
   const [results, setResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const boxRef = useRef(null);
 
   useEffect(() => {
     const onDocClick = (e) => {
       if (boxRef.current && !boxRef.current.contains(e.target)) {
         setIsOpen(false);
+        setMobileExpanded(false);
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -85,12 +87,32 @@ export default function PlaceSearchBox({
   const handleAssign = (role, item) => {
     onAddStationAtLocation(role, item);
     setIsOpen(false);
+    setMobileExpanded(false);
     setQuery('');
   };
 
   return (
-    <div ref={boxRef} className="relative">
-      <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-[#0a120d]/85 px-2.5 py-1.5 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-md">
+    <div ref={boxRef} className="relative flex justify-end">
+      {/* Compact Search Trigger on Mobile (< sm) when collapsed */}
+      {!mobileExpanded && (
+        <button
+          type="button"
+          onClick={() => {
+            setMobileExpanded(true);
+            setIsOpen(true);
+          }}
+          className="flex h-10 w-10 items-center justify-center rounded-lg border border-emerald-500/35 bg-[#0a120d]/85 text-emerald-400 shadow-[0_0_18px_rgba(0,0,0,0.6)] backdrop-blur-md sm:hidden"
+          title="ค้นหาสถานที่ในไทย"
+        >
+          <Search className="h-4 w-4" />
+        </button>
+      )}
+
+      <div
+        className={`${
+          mobileExpanded ? 'flex' : 'hidden sm:flex'
+        } items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-[#0a120d]/85 px-2.5 py-2 shadow-[0_0_20px_rgba(0,0,0,0.6)] backdrop-blur-md sm:py-1.5`}
+      >
         {isSearching ? (
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-400" />
         ) : (
@@ -104,16 +126,20 @@ export default function PlaceSearchBox({
             setQuery(e.target.value);
             setIsOpen(true);
           }}
-          placeholder="ค้นหาสถานที่ในไทยเพื่อเพิ่มสถานี..."
-          className="w-44 bg-transparent text-[11px] text-slate-100 placeholder-slate-400 outline-none sm:w-56"
+          placeholder="ค้นหาสถานที่ในไทย..."
+          className="w-44 bg-transparent text-xs text-slate-100 placeholder-slate-400 outline-none sm:w-52 sm:text-[11px]"
         />
-        {query && (
+        {(query || mobileExpanded) && (
           <button
             type="button"
-            onClick={() => setQuery('')}
+            onClick={() => {
+              setQuery('');
+              setMobileExpanded(false);
+              setIsOpen(false);
+            }}
             className="text-slate-400 hover:text-slate-200"
           >
-            <X className="h-3 w-3" />
+            <X className="h-3.5 w-3.5" />
           </button>
         )}
       </div>
