@@ -103,6 +103,8 @@ export default function TacticalMap({
   onChangeBaseLayer,
   symbolTheme,
   onChangeSymbolTheme,
+  hideControlsOnMobile = false,
+  fitTrigger = 0,
   onMapPlaceAction,
   onCancelMapAction,
   onDragStation,
@@ -244,7 +246,7 @@ export default function TacticalMap({
     for (const st of stations) {
       if (st.role === 'rx') {
         rxCount += 1;
-        rxLabels.set(st.id, rxCount === 1 && stations.filter((x) => x.role === 'rx').length === 1 ? 'Rx' : `R${rxCount}`);
+        rxLabels.set(st.id, rxCount === 1 && stations.filter((x) => x.role === 'rx').length === 1 ? 'RX' : `R${rxCount}`);
       }
     }
 
@@ -306,14 +308,14 @@ export default function TacticalMap({
         }
       }
 
-      // Update popup only when not actively dragging
+      // Update popup content cleanly without rebinding/flickering while clicking or dragging
       if (draggingIdRef.current !== st.id) {
         const roleColor =
           st.role === 'tx' ? '#34d399' : st.role === 'relay' ? '#22d3ee' : '#fbbf24';
         const roleThai =
           st.role === 'tx' ? 'แม่ข่าย (TX)' : st.role === 'relay' ? 'ทวนสัญญาณ (RLY)' : 'ลูกข่าย (RX)';
 
-        marker.bindPopup(`
+        const popupHtml = `
           <div style="min-width:195px;font-size:12px;">
             <div style="font-weight:700;color:${roleColor};margin-bottom:4px;">${roleThai}: ${st.name}</div>
             <div style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#e2e8f0;letter-spacing:0.04em;">
@@ -322,7 +324,12 @@ export default function TacticalMap({
             </div>
             <div style="margin-top:4px;color:#94a3b8;font-size:10.5px;">ลากหมุดเพื่อย้ายตำแหน่งได้ทันที</div>
           </div>
-        `);
+        `;
+        if (marker.getPopup()) {
+          marker.setPopupContent(popupHtml);
+        } else {
+          marker.bindPopup(popupHtml);
+        }
       }
     }
   }, [stations, activeRxId, symbolTheme]);
@@ -408,10 +415,12 @@ export default function TacticalMap({
       }
     };
 
-    // Draw all Tx -> Rx links (non-active first, active on top)
+    // Draw all Tx -> Rx links (non-active first, active on top; deduplicate shared Relay Leg 1!)
     const sortedLinks = [...netLinks].sort((a, b) =>
       a.rx.id === activeRxId ? 1 : b.rx.id === activeRxId ? -1 : 0
     );
+
+    let relayLeg1Drawn = false;
 
     for (const lnk of sortedLinks) {
       const isActive = lnk.rx.id === activeRxId;
@@ -432,21 +441,24 @@ export default function TacticalMap({
           ).addTo(overlays);
         }
 
-        const d1 = haversineDistanceKm(lnk.tx.lat, lnk.tx.lon, relayStation.lat, relayStation.lon);
-        const b1 = calculateBearing(lnk.tx.lat, lnk.tx.lon, relayStation.lat, relayStation.lon);
+        if (!relayLeg1Drawn) {
+          relayLeg1Drawn = true;
+          const d1 = haversineDistanceKm(lnk.tx.lat, lnk.tx.lon, relayStation.lat, relayStation.lon);
+          const b1 = calculateBearing(lnk.tx.lat, lnk.tx.lon, relayStation.lat, relayStation.lon);
+          drawLeg(
+            lnk.tx,
+            relayStation,
+            lnk.relaySummary.leg1?.statusCode || 'clear',
+            `L1: ${d1.toFixed(1)} KM • ${b1.azimuth.toFixed(1)}°`,
+            lnk.relaySummary.leg1,
+            true,
+            false,
+            null
+          );
+        }
+
         const d2 = haversineDistanceKm(relayStation.lat, relayStation.lon, lnk.rx.lat, lnk.rx.lon);
         const b2 = calculateBearing(relayStation.lat, relayStation.lon, lnk.rx.lat, lnk.rx.lon);
-
-        drawLeg(
-          lnk.tx,
-          relayStation,
-          lnk.relaySummary.leg1?.statusCode || 'clear',
-          `L1: ${d1.toFixed(1)} KM • ${b1.azimuth.toFixed(1)}°`,
-          lnk.relaySummary.leg1,
-          isActive,
-          false,
-          lnk.rx.id
-        );
         drawLeg(
           relayStation,
           lnk.rx,
@@ -536,6 +548,13 @@ export default function TacticalMap({
     });
   };
 
+  // Auto-frame map whenever a scenario, saved plan, or MGRS coordinate station is loaded
+  useEffect(() => {
+    if (fitTrigger > 0) {
+      handleFitBounds();
+    }
+  }, [fitTrigger]);
+
   const handleSearchAdd = (role, item) => {
     onAddStationFromSearch(role, item);
     mapRef.current?.flyTo([item.lat, item.lon], Math.max(mapRef.current.getZoom(), 9), {
@@ -577,8 +596,12 @@ export default function TacticalMap({
         </div>
       )}
 
-      {/* Floating Right Map Controls (Touch-friendly across Mobile / Tablet / Desktop) */}
-      <div className="pointer-events-auto fixed top-[128px] right-2.5 z-[1115] flex flex-col items-end gap-2 md:top-[152px] md:right-3">
+      {/* Floating Right Map Controls (Auto-hidden on mobile when Stations/Analytics sheet is open!) */}
+      <div
+        className={`pointer-events-auto fixed top-[128px] right-2.5 z-[1115] flex-col items-end gap-2 md:top-[152px] md:right-3 ${
+          hideControlsOnMobile ? 'hidden md:flex' : 'flex'
+        }`}
+      >
         <PlaceSearchBox
           landmarks={landmarks}
           mode={mode}

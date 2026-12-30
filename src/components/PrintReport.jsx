@@ -507,6 +507,67 @@ export default function PrintReport({
             <PrintAmSvgChart amResult={activeLink.amResult} freqMHz={freqMHz} />
           )}
 
+          {/* Compact Technical Specs Box for Active Link */}
+          {mode === 'FM' && !activeLink.relaySummary && activeLink.fmResult && (
+            <table className="print-break-avoid mb-2.5 w-full border-collapse border border-slate-300 text-[10.5px]">
+              <tbody>
+                <tr>
+                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-medium">EIRP / Rx Power</td>
+                  <td className="font-mono border border-slate-300 px-2 py-1">
+                    +{activeLink.fmResult.eirpDbm.toFixed(1)} dBm / {activeLink.fmResult.rxPowerDbm.toFixed(1)} dBm
+                  </td>
+                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-medium">Fade Margin</td>
+                  <td className="font-mono border border-slate-300 px-2 py-1 font-bold">
+                    {activeLink.fmResult.fadeMarginDb >= 0 ? '+' : ''}
+                    {activeLink.fmResult.fadeMarginDb.toFixed(1)} dB
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-medium">FSPL / Diffraction / Clutter</td>
+                  <td className="font-mono border border-slate-300 px-2 py-1">
+                    {activeLink.fmResult.fsplDb.toFixed(1)} / {activeLink.fmResult.diffractionLossDb.toFixed(1)} / {activeLink.fmResult.clutterLossDb.toFixed(1)} dB
+                  </td>
+                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-medium">Radio Horizon (K=4/3)</td>
+                  <td className="font-mono border border-slate-300 px-2 py-1">
+                    เสา {activeLink.fmResult.radioHorizonAntKm.toFixed(1)} กม. / รวมพื้นที่ {activeLink.fmResult.radioHorizonEffectiveKm.toFixed(1)} กม.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+
+          {mode === 'AM' && activeLink.amResult && (
+            <table className="print-break-avoid mb-2.5 w-full border-collapse border border-slate-300 text-[10.5px]">
+              <tbody>
+                <tr>
+                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-medium">ช่วงเวลา / โหมดคลื่น</td>
+                  <td className="border border-slate-300 px-2 py-1">
+                    {activeLink.amResult.timeSlot.label} • <strong>{activeLink.amResult.waveModeThai}</strong>
+                  </td>
+                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-medium">มุมยิง (Takeoff)</td>
+                  <td className="font-mono border border-slate-300 px-2 py-1">
+                    {activeLink.amResult.takeoffAngleDeg.toFixed(1)}° (ชั้น F2 ~{activeLink.amResult.hvKm} กม.)
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-medium">LUF / FOT / MUF / foF2</td>
+                  <td className="font-mono border border-slate-300 px-2 py-1 font-semibold">
+                    {activeLink.amResult.lufMHz.toFixed(2)} / {activeLink.amResult.fotMHz.toFixed(2)} / {activeLink.amResult.mufMHz.toFixed(2)} / {activeLink.amResult.foF2.toFixed(2)} MHz
+                  </td>
+                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-medium">Ground Wave / Skip</td>
+                  <td className="font-mono border border-slate-300 px-2 py-1">
+                    {activeLink.amResult.groundWaveKm} กม. /{' '}
+                    {activeLink.amResult.isPenetratingAll
+                      ? 'ทะลุชั้นบรรยากาศ'
+                      : activeLink.amResult.skipDistanceKm
+                        ? `Skip ${activeLink.amResult.skipDistanceKm} กม.`
+                        : 'ไม่มี Skip Zone'}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          )}
+
           {activeRes && (
             <div className="print-break-avoid rounded-lg border border-slate-400 bg-slate-50 p-3 text-xs">
               <div className="mb-1 text-sm font-bold text-slate-950">

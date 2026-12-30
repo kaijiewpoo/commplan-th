@@ -39,6 +39,7 @@ import {
   haversineDistanceKm,
   calculateBearing,
   latLonToMgrs,
+  mgrsToLatLon,
 } from './utils/geo';
 import { fetchElevationProfile } from './utils/elevation';
 import { analyzeFmLink } from './utils/fmPropagation';
@@ -181,9 +182,16 @@ export default function App() {
   const [shareCopied, setShareCopied] = useState(false);
   const [baseLayerKey, setBaseLayerKey] = useState('osm_tactical');
   const [symbolTheme, setSymbolTheme] = useState(boot.symbolTheme || 'nato');
+  const [fitTrigger, setFitTrigger] = useState(() => (boot.stations.length > 0 ? 1 : 0));
   const [isPreparingPdf, setIsPreparingPdf] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef(null);
+
+  // Quick Add Station by MGRS / Lat-Lon Form
+  const [showCoordAdd, setShowCoordAdd] = useState(false);
+  const [coordInput, setCoordInput] = useState('');
+  const [coordRole, setCoordRole] = useState('tx');
+  const [coordError, setCoordError] = useState('');
 
   // Adaptive Cross-Device Panel States (Desktop side-by-side vs Mobile single-sheet)
   const [isControlOpen, setIsControlOpen] = useState(() =>
@@ -195,15 +203,25 @@ export default function App() {
   const [bottomTab, setBottomTab] = useState('chart'); // 'chart' | 'budget' | 'net'
   const [isGuideOpen, setIsGuideOpen] = useState(false);
 
-  // Close More Menu on outside click
+  // Close More Menu on outside click + Esc cancels placement mode
   useEffect(() => {
     const onDocClick = (e) => {
       if (moreMenuRef.current && !moreMenuRef.current.contains(e.target)) {
         setIsMoreMenuOpen(false);
       }
     };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setMapAction(null);
+        setIsMoreMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   // Fetch NOAA Live Space Weather once
@@ -301,6 +319,13 @@ export default function App() {
         setElevationCache((prev) => {
           const next = { ...prev };
           for (const [k, v] of results) next[k] = v;
+          // Cap cache size to 60 entries to keep memory lean during long sessions
+          const keys = Object.keys(next);
+          if (keys.length > 60) {
+            for (const oldKey of keys.slice(0, keys.length - 60)) {
+              delete next[oldKey];
+            }
+          }
           return next;
         });
       } finally {
@@ -614,11 +639,15 @@ export default function App() {
   };
 
   const handleClearAll = () => {
+    if (stations.length > 0 && !window.confirm(`ต้องการล้างสถานีทั้งหมด ${stations.length} สถานีใช่หรือไม่?`)) {
+      return;
+    }
     setStations([]);
     setExpandedStationId(null);
     setActiveRxId(null);
     setMapAction(null);
     setIsMoreMenuOpen(false);
+    setFitTrigger((n) => n + 1);
   };
 
   const handleLoadScenario = (scenarioId) => {
@@ -639,6 +668,7 @@ export default function App() {
     setActiveRxId(rxObj.id);
     setExpandedStationId(null);
     setIsMoreMenuOpen(false);
+    setFitTrigger((n) => n + 1);
   };
 
   const handleSwitchMode = (nextMode) => {
@@ -683,6 +713,7 @@ export default function App() {
       timeSlot,
       solarActivity,
       clutterId,
+      symbolTheme,
       stations,
     });
     setSavedPlans(updated);
@@ -694,11 +725,56 @@ export default function App() {
     setTimeSlot(plan.timeSlot || 'day');
     setSolarActivity(plan.solarActivity || 'medium');
     setClutterId(plan.clutterId || 'open');
-    const restored = Array.isArray(plan.stations) ? plan.stations : [];
+    if (plan.symbolTheme) setSymbolTheme(plan.symbolTheme);
+
+    // Sanitize restored stations (backward compatible with legacy antenna IDs)
+    const legacyAntMap = { oe254: 'ground_plane', as2259: 'nvis_inv_v' };
+    const restored = (Array.isArray(plan.stations) ? plan.stations : []).map((st) =>
+      createStationObject({
+        ...st,
+        antennaId: legacyAntMap[st.antennaId] || st.antennaId,
+        mode: plan.mode,
+      })
+    );
     setStations(restored);
     setExpandedStationId(null);
     const firstRx = restored.find((s) => s.role === 'rx');
     setActiveRxId(firstRx?.id || null);
+    setFitTrigger((n) => n + 1);
+  };
+
+  const handleSubmitCoordAdd = (e) => {
+    e.preventDefault();
+    const raw = coordInput.trim();
+    if (!raw) return;
+
+    let parsed = null;
+    // Try "lat, lon" first
+    const latLonMatch = raw.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (latLonMatch) {
+      const lat = parseFloat(latLonMatch[1]);
+      const lon = parseFloat(latLonMatch[2]);
+      if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= -80 && lat <= 84 && lon >= -180 && lon <= 180) {
+        parsed = { lat, lon };
+      }
+    }
+    // Otherwise try MGRS
+    if (!parsed) {
+      parsed = mgrsToLatLon(raw);
+    }
+
+    if (!parsed) {
+      setCoordError('รูปแบบไม่ถูกต้อง (ตัวอย่าง: 48P TA 37290 19118 หรือ 13.729, 102.570)');
+      return;
+    }
+
+    const roleToUse = coordRole === 'relay' && mode !== 'FM' ? 'rx' : coordRole;
+    addStationAt(roleToUse, parsed.lat, parsed.lon);
+    setCoordInput('');
+    setCoordError('');
+    setShowCoordAdd(false);
+    setMobileView('map');
+    setFitTrigger((n) => n + 1);
   };
 
   const handleExportCsv = () => {
@@ -810,6 +886,8 @@ export default function App() {
           onChangeBaseLayer={setBaseLayerKey}
           symbolTheme={symbolTheme}
           onChangeSymbolTheme={setSymbolTheme}
+          hideControlsOnMobile={mobileView !== 'map'}
+          fitTrigger={fitTrigger}
           onMapPlaceAction={handleMapPlaceAction}
           onCancelMapAction={() => setMapAction(null)}
           onDragStation={handleDragStation}
@@ -1101,6 +1179,56 @@ export default function App() {
                             <RadioTower className="mb-0.5 h-3.5 w-3.5" />
                             รีเลย์ RLY
                           </button>
+                        )}
+                      </div>
+
+                      {/* Quick Add by Typing MGRS / Lat-Lon Directly */}
+                      <div className="mt-2 border-t border-emerald-500/20 pt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowCoordAdd((v) => !v);
+                            setCoordRole(!txStation ? 'tx' : 'rx');
+                            setCoordError('');
+                          }}
+                          className="text-[10.5px] font-medium text-emerald-300/90 hover:text-emerald-200"
+                        >
+                          {showCoordAdd ? '▲ ซ่อนช่องกรอกพิกัด' : '+ เพิ่มสถานีด้วยการพิมพ์พิกัด MGRS / Lat,Lon'}
+                        </button>
+
+                        {showCoordAdd && (
+                          <form onSubmit={handleSubmitCoordAdd} className="mt-1.5 space-y-1.5">
+                            <div className="flex gap-1">
+                              <select
+                                value={coordRole}
+                                onChange={(e) => setCoordRole(e.target.value)}
+                                className="rounded border border-emerald-500/30 bg-[#060c08] px-1.5 py-1 text-[10.5px] text-slate-100 outline-none"
+                              >
+                                <option value="tx">Tx</option>
+                                <option value="rx">Rx</option>
+                                {mode === 'FM' && <option value="relay">RLY</option>}
+                              </select>
+                              <input
+                                type="text"
+                                value={coordInput}
+                                onChange={(e) => {
+                                  setCoordInput(e.target.value);
+                                  setCoordError('');
+                                }}
+                                placeholder="48P TA 37290 19118 หรือ 13.73,102.57"
+                                className="font-mono min-w-0 flex-1 rounded border border-emerald-500/30 bg-[#060c08] px-2 py-1 text-[10.5px] text-emerald-300 placeholder-slate-500 outline-none focus:border-emerald-400"
+                              />
+                            </div>
+                            {coordError && (
+                              <div className="text-[10px] text-red-400">{coordError}</div>
+                            )}
+                            <button
+                              type="submit"
+                              className="w-full rounded border border-emerald-400/60 bg-emerald-500/20 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/30"
+                            >
+                              เพิ่มสถานีตามพิกัดนี้
+                            </button>
+                          </form>
                         )}
                       </div>
                     </div>

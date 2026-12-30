@@ -210,8 +210,9 @@ export default function PrintMapView({
     [stations, mode, activeLink, tileStyle]
   );
 
-  // Build RF segments for all links in the net
+  // Build RF segments for all links in the net (deduplicate shared Relay Leg 1!)
   const segments = [];
+  let relayLeg1Added = false;
   for (const lnk of netLinks) {
     const isActive = activeLink && lnk.rx.id === activeLink.rx.id;
     const txPt = layout.project(lnk.tx.lat, lnk.tx.lon);
@@ -219,23 +220,26 @@ export default function PrintMapView({
 
     if (mode === 'FM' && relayStation && lnk.relaySummary) {
       const rlyPt = layout.project(relayStation.lat, relayStation.lon);
-      const d1 = haversineDistanceKm(lnk.tx.lat, lnk.tx.lon, relayStation.lat, relayStation.lon);
-      const b1 = calculateBearing(lnk.tx.lat, lnk.tx.lon, relayStation.lat, relayStation.lon);
+      if (!relayLeg1Added) {
+        relayLeg1Added = true;
+        const d1 = haversineDistanceKm(lnk.tx.lat, lnk.tx.lon, relayStation.lat, relayStation.lon);
+        const b1 = calculateBearing(lnk.tx.lat, lnk.tx.lon, relayStation.lat, relayStation.lon);
+        segments.push({
+          key: 'shared_relay_l1',
+          a: txPt,
+          b: rlyPt,
+          color: statusStroke(lnk.relaySummary.leg1?.statusCode),
+          label: `L1: ${d1.toFixed(1)} กม. • ${b1.azimuth.toFixed(1)}°`,
+          isActive: true,
+          worst:
+            lnk.relaySummary.leg1?.worstPoint && lnk.relaySummary.leg1.hasSignificantObstruction
+              ? layout.project(lnk.relaySummary.leg1.worstPoint.lat, lnk.relaySummary.leg1.worstPoint.lon)
+              : null,
+        });
+      }
+
       const d2 = haversineDistanceKm(relayStation.lat, relayStation.lon, lnk.rx.lat, lnk.rx.lon);
       const b2 = calculateBearing(relayStation.lat, relayStation.lon, lnk.rx.lat, lnk.rx.lon);
-
-      segments.push({
-        key: `${lnk.rx.id}_l1`,
-        a: txPt,
-        b: rlyPt,
-        color: statusStroke(lnk.relaySummary.leg1?.statusCode),
-        label: isActive ? `L1: ${d1.toFixed(1)} กม. • ${b1.azimuth.toFixed(1)}°` : null,
-        isActive,
-        worst:
-          isActive && lnk.relaySummary.leg1?.worstPoint && lnk.relaySummary.leg1.hasSignificantObstruction
-            ? layout.project(lnk.relaySummary.leg1.worstPoint.lat, lnk.relaySummary.leg1.worstPoint.lon)
-            : null,
-      });
       segments.push({
         key: `${lnk.rx.id}_l2`,
         a: rlyPt,
@@ -471,6 +475,11 @@ export default function PrintMapView({
                     ? '#0891b2'
                     : '#d97706';
 
+            const boxW = Math.min(145, Math.max(48, st.name.length * 6 + 12));
+            const flipLeft = pt.x > PRINT_MAP_W - boxW - 36;
+            const rectX = flipLeft ? -22 - boxW : 22;
+            const textX = rectX + 5;
+
             return (
               <g key={st.id} transform={`translate(${pt.x}, ${pt.y})`}>
                 {/* Embedded 44x38 military symbol centered at exact lat/lon */}
@@ -479,16 +488,16 @@ export default function PrintMapView({
                   dangerouslySetInnerHTML={{ __html: innerSvg }}
                 />
                 <rect
-                  x="22"
+                  x={rectX}
                   y="-9"
-                  width={Math.min(145, Math.max(48, st.name.length * 6 + 12))}
+                  width={boxW}
                   height="17"
                   rx="3"
                   fill="rgba(255,255,255,0.93)"
                   stroke={labelBorder}
                   strokeWidth="0.9"
                 />
-                <text x="27" y="2.5" fill="#0f172a" fontSize="9" fontWeight="700">
+                <text x={textX} y="2.5" fill="#0f172a" fontSize="9" fontWeight="700">
                   {st.name.slice(0, 20)}
                 </text>
               </g>
